@@ -73,7 +73,7 @@ impl PaperWorkspace {
             .min_h_0()
             .child(self.literature_bar(cx))
             .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
-            .when_some(first, |el, key| el.child(self.literature_wait(key, cx)))
+            .when(first.is_some(), |el| el.child(self.literature_skeleton(cx)))
             .when_some(found, |el, found| el.child(self.literature_hits(found, true, cx)))
             .into_any_element()
     }
@@ -86,6 +86,18 @@ impl PaperWorkspace {
         self.import_open = true;
         self.search_query_pending = true;
         self.import_focus_pending = true;
+    }
+
+    pub(super) fn enter_link_import(&mut self, cx: &mut Context<Self>) {
+        self.import_mode = ImportMode::Link;
+        if self.import_open {
+            self.import_focus_pending = true;
+            self.load_saved_links(cx);
+            cx.notify();
+            return;
+        }
+        self.enter_import(cx);
+        self.load_saved_links(cx);
     }
 
     pub(super) fn leave_import(&mut self, cx: &mut Context<Self>) {

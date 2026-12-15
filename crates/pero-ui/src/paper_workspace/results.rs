@@ -1,6 +1,6 @@
 //! Search and status for saved research results.
 use gpui::{prelude::*, *};
-use gpui_kit::component::{input::{Input, InputState}, menu::{DropdownMenu, PopupMenuItem}, Sizable};
+use gpui_kit::component::{input::{Input, InputState}, menu::{DropdownMenu, PopupMenuItem}, Sizable, Icon};
 use pero_theme::{action_button, empty_state, list_surface, search_field, ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING};
 
 use super::super::model::WorkspaceTab;
@@ -210,9 +210,11 @@ impl PaperWorkspace {
     }
 
     pub(super) fn reading_records(&self, paper_id: &str, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        let history = self.paper_history(paper_id, cx);
         let records = self.revision_panel(Some(paper_id), cx);
+        let rows = paper_results(&self.library.results, paper_id);
+        let listed = (!rows.is_empty()).then(|| self.result_list(&rows, "paper-reading-result", cx));
         let detail = (self.results.with_paper && self.record.is_some()).then(|| self.record_body(cx));
+        let beside = wide && detail.is_some() && listed.is_some();
         let matrix = self.records_matrix(cx);
         let evidence = self.evidence_panel(cx);
         let chrome = Chrome::from_app(cx);
@@ -251,25 +253,47 @@ impl PaperWorkspace {
                     .py(chrome.geo(SPACE_16))
                     .gap(chrome.geo(SPACE_8))
                     .child(records)
-                    .child(history)
-                    .when_some(detail, |el, detail| el.child(detail))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_8))
+                            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.results")))
+                            .when(rows.is_empty(), |el| el.child(empty_state(self.t("paper.related.empty"), None, chrome)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .min_h_0()
+                                    .min_w_0()
+                                    .when(!beside, |el| el.flex_col())
+                                    .when_some(listed, |el, listed| {
+                                        el.child(
+                                            div()
+                                                .id("paper-reading-result-list")
+                                                .min_w_0()
+                                                .min_h_0()
+                                                .overflow_y_scroll()
+                                                .when(beside, |pane| pane.w(px(168.)).flex_shrink_0())
+                                                .when(!beside, |pane| pane.w_full())
+                                                .child(listed),
+                                        )
+                                    })
+                                    .when_some(detail, |el, detail| {
+                                        el.child(
+                                            div()
+                                                .id("paper-reading-result-detail")
+                                                .flex_1()
+                                                .min_w_0()
+                                                .min_h_0()
+                                                .overflow_y_scroll()
+                                                .child(detail),
+                                        )
+                                    }),
+                            ),
+                    )
                     .when_some(matrix, |el, matrix| el.child(matrix))
                     .when_some(evidence, |el, evidence| el.child(evidence)),
             )
-            .into_any_element()
-    }
-
-    pub(super) fn paper_history(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
-        let rows = paper_results(&self.library.results, paper_id);
-        let listed = (!rows.is_empty()).then(|| self.result_list(&rows, "paper-reading-result", cx));
-        let chrome = Chrome::from_app(cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(div().text_size(chrome.text(pero_theme::TYPE_HEADING)).child(self.t("paper.results")))
-            .when(rows.is_empty(), |el| el.child(empty_state(self.t("paper.related.empty"), None, chrome)))
-            .when_some(listed, |el, listed| el.child(listed))
             .into_any_element()
     }
 
@@ -292,36 +316,55 @@ impl PaperWorkspace {
                 let open_id = row.open_id.clone();
                 let title = row.title.clone();
                 let question = result_question(row).to_string();
-                let papers = result_caption("", &self.library.papers, &row.paper_ids);
+                let papers = if prefix == "paper-reading-result" {
+                    String::new()
+                } else {
+                    result_caption("", &self.library.papers, &row.paper_ids)
+                };
                 let status = self.t(result_status_key(kind)).to_string();
                 let time = result_time(&row.created_at).map(ToString::to_string);
                 let browse = prefix == "paper-result";
                 let on_paper = prefix == "paper-reading-result" && self.results.with_paper;
                 let selected = (browse || on_paper) && self.results.open_kind == Some(kind) && self.results.open_id == open_id;
+                let kind_icon = if kind == ResultKind::Report {
+                    pero_chat_ui::assets::UiIcon::File
+                } else {
+                    pero_chat_ui::assets::UiIcon::Clock
+                };
                 div()
                     .id((prefix, start + index))
                     .w_full()
                     .px(chrome.geo(SPACE_12))
                     .py(chrome.geo(SPACE_8))
                     .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_4))
+                    .items_center()
+                    .gap(chrome.geo(SPACE_8))
                     .when(selected, |card| card.bg(chrome.navigation_selected()))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if browse { this.choose_result(kind, open_id.clone(), title.clone(), cx); } else { this.open_history(kind, open_id.clone(), title.clone(), cx); }
                     }))
-                    .child(div().whitespace_normal().child(question))
-                    .when(!papers.is_empty(), |card| card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(papers)))
+                    .child(Icon::default().path(kind_icon.path()).text_color(chrome.palette.text_muted))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(chrome.geo(SPACE_8))
-                            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(status))
-                            .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_4))
+                            .child(div().whitespace_normal().child(question))
+                            .when(!papers.is_empty(), |card| card.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(papers)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(chrome.geo(SPACE_8))
+                                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(status))
+                                    .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
+                            ),
                     )
+                    .child(Icon::default().path(pero_chat_ui::assets::UiIcon::ChevronRight.path()).text_color(chrome.palette.text_muted))
             }));
             groups.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(heading)).child(surface).into_any_element());
         }

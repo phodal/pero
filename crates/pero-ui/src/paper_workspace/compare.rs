@@ -2,7 +2,7 @@
 use super::super::model::{compare_message, compare_selection, comparison, comparison_pdf_note, toggle_selection, CompareDraft, PdfState};
 use super::PaperWorkspace;
 use gpui_kit::{component::*, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, list_row, list_surface};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, list_surface};
 
 impl EventEmitter<CompareDraft> for PaperWorkspace {}
 
@@ -44,24 +44,53 @@ impl PaperWorkspace {
                     .text_color(chrome.palette.text_muted)
                     .child(format!("{} {}/{}", self.t("paper.compare.ready"), compared.searchable, compared.rows.len())),
             )
-            .child(list_surface(chrome).children(compared.rows.iter().enumerate().map(|(index, row)| {
-                let trailing = format!("{} · {}", self.t(row.text_key), self.t(row.pdf.key()));
-                let download = if row.pdf == PdfState::Missing {
-                    let id = row.id.clone();
-                    Some(
-                        action_button(("paper-compare-download", index), self.t("paper.files.pdf"), ActionKind::Ghost, chrome, cx)
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.start_files(id.clone(), false, cx);
-                            }))
-                            .into_any_element(),
+            .child(
+                list_surface(chrome)
+                    .child(
+                        div()
+                            .id("paper-compare-head")
+                            .flex()
+                            .items_center()
+                            .gap(chrome.geo(SPACE_8))
+                            .px(chrome.geo(SPACE_12))
+                            .py(chrome.geo(SPACE_8))
+                            .text_size(chrome.text(TYPE_CAPTION))
+                            .text_color(chrome.palette.text_muted)
+                            .child(div().flex_1().min_w_0().child(self.t("paper.compare.paper")))
+                            .child(div().w(px(148.)).child(self.t("paper.compare.saved_text")))
+                            .child(div().w(px(168.)).child(self.t("paper.pdf.title"))),
                     )
-                } else {
-                    None
-                };
-                list_row(("paper-compare-row", index), row.title.clone(), Some(SharedString::from(trailing)), None, false, download, chrome)
-            })))
+                    .children(compared.rows.iter().enumerate().map(|(index, row)| {
+                        let download = (row.pdf == PdfState::Missing).then(|| {
+                            let id = row.id.clone();
+                            action_button(("paper-compare-download", index), self.t("paper.files.pdf"), ActionKind::Ghost, chrome, cx)
+                                .disabled(busy)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.start_files(id.clone(), false, cx);
+                                }))
+                                .into_any_element()
+                        });
+                        div()
+                            .id(("paper-compare-row", index))
+                            .flex()
+                            .items_center()
+                            .gap(chrome.geo(SPACE_8))
+                            .px(chrome.geo(SPACE_12))
+                            .py(chrome.geo(SPACE_8))
+                            .child(div().flex_1().min_w_0().whitespace_normal().child(row.title.clone()))
+                            .child(div().w(px(148.)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(self.t(row.text_key)))
+                            .child(
+                                div()
+                                    .w(px(168.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(chrome.geo(SPACE_8))
+                                    .child(div().flex_1().min_w_0().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(self.t(row.pdf.key())))
+                                    .children(download),
+                            )
+                    })),
+            )
             .child(
                 div()
                     .flex()

@@ -16,26 +16,73 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .py(chrome.geo(SPACE_12))
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.draft").to_string()))
-            .child(self.plan_field(self.t("paper.program.question"), &self.programs.question, chrome))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.criteria").to_string()))
-            .child(self.plan_field(self.t("paper.program.scope"), &self.programs.scope, chrome))
-            .child(self.plan_field(self.t("paper.program.include"), &self.programs.inclusion, chrome))
-            .child(self.plan_field(self.t("paper.program.exclude"), &self.programs.exclusion, chrome))
+            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.draft_note").to_string()))
+            .child(
+                div()
+                    .flex()
+                    .gap(chrome.geo(SPACE_12))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_12))
+                            .child(self.plan_field(
+                                self.t("paper.program.question"),
+                                Some(self.t("paper.program.question_hint")),
+                                &self.programs.question,
+                                120.,
+                                chrome,
+                            ))
+                            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.criteria").to_string()))
+                            .child(self.plan_field(
+                                self.t("paper.program.scope"),
+                                Some(self.t("paper.program.scope_example")),
+                                &self.programs.scope,
+                                96.,
+                                chrome,
+                            ))
+                            .child(self.plan_field(self.t("paper.program.include"), None, &self.programs.inclusion, 72., chrome))
+                            .child(self.plan_field(self.t("paper.program.exclude"), None, &self.programs.exclusion, 72., chrome)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(chrome.geo(SPACE_8))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(chrome.geo(SPACE_8))
+                                    .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.seeds").to_string()))
+                                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(format!("{}/5", self.programs.seeds.len()))),
+                            )
+                            .child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.program.seed_hint").to_string()))
+                            .child(papers),
+                    ),
+            )
             .child(div().child(self.t("paper.program.acquisition").to_string()))
             .child(segmented_track(chrome).children(sources.into_iter().enumerate().map(|(index, source)| {
                 segmented_option(("paper-program-source", index), self.t(source.key()), self.programs.source == source, chrome, cx).disabled(self.programs.saving).on_click(
                     cx.listener(move |this, _, _, cx| {
-                        if this.programs.saving { return; }
+                        if this.programs.saving {
+                            return;
+                        }
                         this.programs.source = source;
                         cx.notify();
                     }),
                 )
             })))
-            .child(div().text_size(chrome.text(TYPE_BODY)).child(format!("{} {}/5", self.t("paper.program.seeds"), self.programs.seeds.len())))
-            .child(papers)
             .child(budget)
             .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.save_note").to_string()))
-            .when(self.programs.seeds.is_empty(), |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.select_first").to_string())))
+            .when(self.programs.seeds.is_empty(), |el| {
+                el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.select_first").to_string()))
+            })
             .when_some(self.programs.form_error.clone(), |el, error| {
                 el.child(feedback("paper-program-form-error", self.t("paper.program.failed"), error, pero_theme::FeedbackKind::Error, chrome))
             })
@@ -47,13 +94,16 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn plan_field(&self, label: &str, state: &Entity<TextareaState>, chrome: Chrome) -> AnyElement {
+    fn plan_field(&self, label: &str, hint: Option<&str>, state: &Entity<TextareaState>, height: f32, chrome: Chrome) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().child(label.to_string()))
-            .child(Textarea::new(state).h(px(96.)).w_full().disabled(self.programs.saving))
+            .when_some(hint.map(str::to_string), |el, hint| {
+                el.child(div().whitespace_normal().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(hint))
+            })
+            .child(Textarea::new(state).h(px(height)).w_full().disabled(self.programs.saving))
             .into_any_element()
     }
 
@@ -103,7 +153,8 @@ impl PaperWorkspace {
                         let id = detail.id.clone();
                         this.keep_program(detail);
                         this.refresh_run(id, cx);
-                        this.programs.draft = false; this.programs.budget_open = false;
+                        this.programs.draft = false;
+                        this.programs.budget_open = false;
                         this.programs.request_id.clear();
                         this.programs.seeds.clear();
                         this.programs.form_error = None;
@@ -120,5 +171,4 @@ impl PaperWorkspace {
         .detach();
         cx.notify();
     }
-
 }
