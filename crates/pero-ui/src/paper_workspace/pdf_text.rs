@@ -5,7 +5,7 @@ use super::super::model::{added_when, annotation_image_path, context_request, de
 use super::super::pdf_page::{page_zoom, PAGE_FIT};
 use super::PaperWorkspace;
 use chrono::Datelike;
-use gpui_kit::{component::{Disableable, *}, prelude::*, *};
+use gpui_kit::{component::{menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row};
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -768,31 +768,89 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let tex_id = if previewing { pdf.id.as_str() } else { "" };
         let can_discuss_page = page_context_request(&reading.id, &document_id, &pdf.file_digest, current, &text, tex_id).is_some();
         let jump = self.pdf_jump(count, cx);
-        let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
         let notes = pdf.notes.len();
         let capturing = self.page_image.capture;
+        let menu = self.page_action_menu(previewing, can_discuss_page, !text.trim().is_empty(), capturing, cx);
+        let fisher_button = self.fisher_document(&pdf.file_digest).then(|| self.fisher_select_button(pdf.id.clone(), cx));
         let chrome = Chrome::from_app(cx);
+        let on_bar = super::super::model::reader_control_on_bar;
+        let page = on_bar(super::super::model::ReaderControl::Page);
+        let zoom_on_bar = on_bar(super::super::model::ReaderControl::Zoom);
         Some(
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(chrome.geo(SPACE_8))
-                .child(action_button("paper-pdf-previous", self.t("paper.pdf.previous"), ActionKind::Ghost, chrome, cx).disabled(current <= 1).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(previous, cx))))
-                .child(div().text_color(chrome.palette.text_muted).child(format!("{current} / {count}")))
-                .child(action_button("paper-pdf-next", self.t("paper.pdf.next"), ActionKind::Ghost, chrome, cx).disabled(current >= count).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))))
-                .child(jump)
-                .child(action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, -1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(-1, cx))))
-                .child(action_button("paper-pdf-zoom", self.t("paper.pdf.zoom_level").replace("{n}", &zoom.to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.fit_pdf_zoom(cx))))
-                .child(action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, 1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))))
-                .when(can_discuss_page, |el| el.child(action_button("paper-pdf-discuss-page", self.t("paper.pdf.discuss_page"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.discuss_page(cx)))))
-                .when(!previewing && !text.trim().is_empty(), |el| el.child(action_button("paper-pdf-page-text", self.t("paper.pdf.page_text"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_page_text(cx)))))
-                .when(!previewing, |el| {
-                    el.child(action_button("paper-pdf-capture", self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.toggle_figure_capture(cx))))
-                        .child(action_button("paper-pdf-file", self.t("paper.pdf.file"), ActionKind::Ghost, chrome, cx).disabled(self.highlight_busy).on_click(cx.listener(|this, _, _, cx| this.save_original_pdf(cx))))
-                        .child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), notes), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
+                .when(page, |el| {
+                    el.child(action_button("paper-pdf-previous", self.t("paper.pdf.previous"), ActionKind::Ghost, chrome, cx).disabled(current <= 1).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(previous, cx))))
+                        .child(div().text_color(chrome.palette.text_muted).child(format!("{current} / {count}")))
+                        .child(action_button("paper-pdf-next", self.t("paper.pdf.next"), ActionKind::Ghost, chrome, cx).disabled(current >= count).on_click(cx.listener(move |this, _, _, cx| this.show_pdf_page(next, cx))))
+                        .child(jump)
                 })
+                .when(zoom_on_bar, |el| {
+                    el.child(action_button("paper-pdf-zoom-out", self.t("paper.pdf.zoom_out"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, -1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(-1, cx))))
+                        .child(action_button("paper-pdf-zoom", self.t("paper.pdf.zoom_level").replace("{n}", &zoom.to_string()), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.fit_pdf_zoom(cx))))
+                        .child(action_button("paper-pdf-zoom-in", self.t("paper.pdf.zoom_in"), ActionKind::Ghost, chrome, cx).disabled(page_zoom(zoom, 1) == zoom).on_click(cx.listener(|this, _, _, cx| this.step_pdf_zoom(1, cx))))
+                })
+                .when(!previewing && on_bar(super::super::model::ReaderControl::Notes), |el| {
+                    el.child(action_button("paper-pdf-notes", format!("{} ({})", self.t("paper.pdf.notes"), notes), ActionKind::Ghost, chrome, cx).on_click(cx.listener(|this, _, _, cx| this.toggle_notes(cx))))
+                })
+                .when(!on_bar(super::super::model::ReaderControl::PageAction), |el| el.when_some(menu, |el, menu| el.child(menu)))
                 .when_some(fisher_button, |el, button| el.child(button))
+                .into_any_element(),
+        )
+    }
+
+    fn page_action_menu(&self, previewing: bool, can_discuss: bool, has_text: bool, capturing: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let page_text = !previewing && has_text;
+        let saved = !previewing;
+        if !can_discuss && !page_text && !saved {
+            return None;
+        }
+        let workspace = cx.entity().downgrade();
+        let discuss = self.t("paper.pdf.discuss_page").to_string();
+        let page_text_label = self.t("paper.pdf.page_text").to_string();
+        let capture = self.t(if capturing { "paper.pdf.capture_cancel" } else { "paper.pdf.capture" }).to_string();
+        let file = self.t("paper.pdf.file").to_string();
+        let chrome = Chrome::from_app(cx);
+        Some(
+            action_button("paper-pdf-actions", self.t("paper.pdf.actions"), ActionKind::Ghost, chrome, cx)
+                .dropdown_menu(move |menu, _, _| {
+                    let menu = if can_discuss {
+                        let workspace = workspace.clone();
+                        let discuss = discuss.clone();
+                        menu.item(PopupMenuItem::new(discuss).on_click(move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| this.discuss_page(cx));
+                        }))
+                    } else {
+                        menu
+                    };
+                    let menu = if page_text {
+                        let workspace = workspace.clone();
+                        let page_text_label = page_text_label.clone();
+                        menu.item(PopupMenuItem::new(page_text_label).on_click(move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| this.toggle_page_text(cx));
+                        }))
+                    } else {
+                        menu
+                    };
+                    let menu = if saved {
+                        let workspace = workspace.clone();
+                        let capture = capture.clone();
+                        let file = file.clone();
+                        let workspace_file = workspace.clone();
+                        menu.item(PopupMenuItem::new(capture).on_click(move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| this.toggle_figure_capture(cx));
+                        }))
+                        .item(PopupMenuItem::new(file).on_click(move |_, _, cx| {
+                            let _ = workspace_file.update(cx, |this, cx| this.save_original_pdf(cx));
+                        }))
+                    } else {
+                        menu
+                    };
+                    menu
+                })
                 .into_any_element(),
         )
     }

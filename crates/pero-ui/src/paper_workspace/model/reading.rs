@@ -50,6 +50,19 @@ pub(crate) fn pins_reader_tools(view: ReadingView, page_count: usize) -> bool {
     matches!(view, ReadingView::Pdf | ReadingView::Tex) && page_count > 0
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReaderControl {
+    Page,
+    Zoom,
+    Notes,
+    PageAction,
+}
+
+/// Page, zoom, and annotations stay on the reading bar. Capture and the other page actions stay in the menu.
+pub(crate) fn reader_control_on_bar(control: ReaderControl) -> bool {
+    matches!(control, ReaderControl::Page | ReaderControl::Zoom | ReaderControl::Notes)
+}
+
 /// Saved PDF notes sit beside the page. Text, TeX, and a closed list do not.
 pub(crate) fn notes_beside_page(open: bool, view: ReadingView) -> bool {
     open && view == ReadingView::Pdf

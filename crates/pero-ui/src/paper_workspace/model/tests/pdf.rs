@@ -49,6 +49,10 @@ fn saved_pdf_keeps_page_text_in_order() {
     assert!(!notes_beside_page(true, ReadingView::Text));
     assert!(!notes_beside_page(true, ReadingView::Tex));
     assert!(!notes_beside_page(true, ReadingView::Source));
+    assert!(reader_control_on_bar(ReaderControl::Page));
+    assert!(reader_control_on_bar(ReaderControl::Zoom));
+    assert!(reader_control_on_bar(ReaderControl::Notes));
+    assert!(!reader_control_on_bar(ReaderControl::PageAction));
     assert!(pins_reader_tools(ReadingView::Pdf, 2));
     assert!(pins_reader_tools(ReadingView::Tex, 1));
     assert!(!pins_reader_tools(ReadingView::Pdf, 0));

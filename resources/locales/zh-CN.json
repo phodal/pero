@@ -2060,6 +2060,7 @@
   "paper.pdf.zoom_in": "放大",
   "paper.pdf.zoom_level": "{n}%",
   "paper.pdf.zoom_out": "缩小",
+  "paper.pdf.actions": "页面操作",
   "paper.program.empty": "还没有研究计划",
   "paper.program.new": "新建计划",
   "paper.program.draft": "新研究计划",
