@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,6 +110,48 @@ class FisherOriginalPdfTests(unittest.TestCase):
         self.assertEqual(again['spec_id'], result['spec_id'])
         self.assertNotEqual(again['attempt_id'], result['attempt_id'])
         self.assertEqual(len(list((self.root / 'attempts').iterdir())), 2)
+
+    def test_quality_gate_receipt_keeps_execution_and_science_separate(self):
+        gate = Path(__file__).resolve().parents[3] / 'tests/runtime/paper-fisher-quality.py'
+        output = self.root / 'quality'
+        completed = subprocess.run([sys.executable, str(gate), '--pdf', PDF, '--output', str(output)],
+                                   capture_output=True, text=True, timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        receipt = read_json(output / 'quality-receipt.json')
+        self.assertEqual(receipt['review']['state'], 'needs_independent_human_review')
+        self.assertEqual(receipt['live_model']['state'], 'not_run')
+        for name, status, result in (('baseline', 'PASS', 'REPRODUCED'),
+                ('byte_identical_rerun', 'PASS', 'REPRODUCED'),
+                ('copied_prior_artifact', 'NOT_OBSERVED', 'REPRODUCED'),
+                ('outside_frozen_policy', 'PASS', 'MISMATCH')):
+            with self.subTest(name=name):
+                row = receipt['attempts'][name]
+                self.assertEqual((row['artifact_integrity'], row['fresh_local_execution'],
+                                  row['scientific_comparison']), ('PASS', status, result))
+                self.assertEqual((row['exact_numerator'], row['exact_denominator']), (95717, 5000))
+                self.assertEqual(read_json(output / row['artifact'] / 'execution.json')['attempt_id'],
+                                 row['attempt_id'])
+
+    def test_consistent_relabelled_evidence_is_not_observed_execution(self):
+        _, target = self.execute()
+        relabelled = self.root / 'relabelled'
+        shutil.copytree(target, relabelled)
+        # A producer can make self-reported IDs and hashes internally consistent.
+        # This establishes neither an observed new owner process nor attestation.
+        new_id = 'f' * 32
+        observation = relabelled / 'observations.json'
+        write_json(observation, {**read_json(observation), 'attempt_id': new_id})
+        execution = relabelled / 'execution.json'
+        write_json(execution, {**read_json(execution), 'attempt_id': new_id,
+                               'observations_sha256': hashlib.sha256(observation.read_bytes()).hexdigest()})
+        manifest = relabelled / 'manifest.json'
+        write_json(manifest, {name: hashlib.sha256((relabelled / name).read_bytes()).hexdigest()
+                              for name in read_json(manifest)})
+        gate = Path(__file__).resolve().parents[3] / 'tests/runtime/paper-fisher-quality.py'
+        evidence = runpy.run_path(str(gate))['AttemptEvidence'].inspect(self.root, relabelled)
+        self.assertEqual((evidence.attempt_id, evidence.artifact_integrity,
+                          evidence.fresh_local_execution, evidence.scientific_comparison),
+                         (new_id, 'PASS', 'NOT_OBSERVED', 'REPRODUCED'))
 
     def test_explicit_spec_approval_required_before_attempt(self):
         for key, confirm in [(self.spec_id, False), ('a' * 64, True)]:
