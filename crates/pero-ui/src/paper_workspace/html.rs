@@ -40,6 +40,7 @@ pub(super) struct HtmlDesk {
     pub(super) reading_ticket: u64,
     pub(super)     reading_error: Option<String>,
     pub(super) preparing: bool,
+    prepare_retry: Option<(String, String, String)>,
     focus: Option<String>,
     candidates: Vec<String>,
     unresolved: Option<String>,
@@ -66,13 +67,13 @@ pub(super) struct HtmlDesk {
 
 impl HtmlDesk {
     pub(super) fn empty() -> Self {
-        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
+        Self { paper_id: String::new(), generation: 0, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: false, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, prepare_retry: None, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() }
     }
 }
 
 impl PaperWorkspace {
     pub(super) fn load_html(&mut self, paper_id: String, generation: u64, cx: &mut Context<Self>) {
-        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
+        self.html = HtmlDesk { paper_id: paper_id.clone(), generation, document_id: String::new(), headings: Vec::new(), next_start: None, block: None, error: None, busy: true, images: Vec::new(), image_generation: 0, image_busy: false, image_partial: false, article: Vec::new(), article_truncated: false, article_busy: false, article_error: None, source_url: String::new(), partial: false, sources: Vec::new(), withheld: false, review_url: String::new(), reading: None, reading_tex: false, reading_busy: false, reading_ticket: 0, reading_error: None, preparing: false, prepare_retry: None, focus: None, candidates: Vec::new(), unresolved: None, original: None, original_block: String::new(), original_busy: false, original_ticket: 0, evidence: Vec::new(), scope: None, pending_original: None, page_raw: None, page_html: None, page_generation: 0, page_built: 0, compose_ticket: 0, page_view: None, page_selection: None, page_outline: Vec::new(), page_scroll: None, scroll: ScrollHandle::new(), restore_scroll: None, anchors: HashMap::new() };
         let Some(body) = html_list_request(&paper_id) else {
             self.html.busy = false;
             return;
@@ -414,7 +415,13 @@ impl PaperWorkspace {
             .children(prepares)
             .when(self.html.preparing, |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.html.preparing"))))
             .when(busy && headings.is_empty() && self.html.sources.is_empty(), |el| el.child(self.t("paper.html.loading")))
-            .when_some(error, |el, error| el.child(feedback("paper-html-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome)))
+            .when_some(error, |el, error| {
+                let retry = self.html.prepare_retry.clone();
+                let row = el.child(feedback("paper-html-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome));
+                let Some((bundle_id, resource_id, revision)) = retry else { return row };
+                let label = if revision.is_empty() { self.t("paper.retry").to_string() } else { format!("{} {}", self.t("paper.retry"), revision) };
+                row.child(action_button("paper-html-prepare-retry", label, pero_theme::ActionKind::Ghost, chrome, cx).disabled(self.html.preparing || busy).on_click(cx.listener(move |this, _, _, cx| this.prepare_html(bundle_id.clone(), resource_id.clone(), true, cx))))
+            })
             .when_some(self.html.article_error.clone(), |el, (skip, error)| {
                 let document_id = document_id.clone();
                 el.child(feedback("paper-html-article-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome))
@@ -620,19 +627,21 @@ impl PaperWorkspace {
         let label = if source.revision.is_empty() { self.t("paper.html.prepare").to_string() } else { format!("{} · {}", self.t("paper.html.prepare"), source.revision) };
         action_button(("paper-html-prepare", index), label, pero_theme::ActionKind::Ghost, chrome, cx)
             .disabled(busy || self.html.preparing)
-            .on_click(cx.listener(move |this, _, _, cx| this.prepare_html(bundle_id.clone(), resource_id.clone(), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.prepare_html(bundle_id.clone(), resource_id.clone(), false, cx)))
             .into_any_element()
     }
 
-    pub(super) fn prepare_html(&mut self, bundle_id: String, resource_id: String, cx: &mut Context<Self>) {
+    pub(super) fn prepare_html(&mut self, bundle_id: String, resource_id: String, refresh: bool, cx: &mut Context<Self>) {
         if self.html.preparing || self.html.busy {
             return;
         }
         let paper_id = self.html.paper_id.clone();
-        let Some(body) = html_prepare_request(&paper_id, &bundle_id, &resource_id) else { return };
+        let Some(body) = html_prepare_request(&paper_id, &bundle_id, &resource_id, refresh) else { return };
+        let revision = self.html.sources.iter().find(|source| source.bundle_id == bundle_id && source.resource_id == resource_id).map(|source| source.revision.clone()).unwrap_or_default();
         let generation = self.html.generation;
         self.html.preparing = true;
         self.html.error = None;
+        self.html.prepare_retry = None;
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx.background_executor().spawn(async move {
@@ -651,6 +660,7 @@ impl PaperWorkspace {
                     }
                     Err(error) => {
                         this.html.error = Some(error);
+                        this.html.prepare_retry = Some((bundle_id, resource_id, revision));
                         cx.notify();
                     }
                 }
