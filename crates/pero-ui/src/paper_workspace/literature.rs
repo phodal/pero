@@ -3,8 +3,8 @@ use super::super::model::{add_failure, discover_request, discovery_path, discove
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback,
-    list_row, list_surface, search_field, segmented_option, segmented_track,
+    ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state_icon,
+    feedback, list_row, list_surface, search_field, segmented_option, segmented_track,
 };
 
 impl PaperWorkspace {
@@ -33,7 +33,7 @@ impl PaperWorkspace {
                     Some(OpenDiscovery::Choose(choice)) => self.discovery_choices(choice, cx),
                     None if self.library.discoveries.is_empty() && self.library.favorites.is_empty() => {
                         let chrome = Chrome::from_app(cx);
-                        empty_state(self.t("paper.literature.idle"), None, chrome).into_any_element()
+                        empty_state_icon("icons/file.svg", self.t("paper.literature.idle"), None, chrome).into_any_element()
                     }
                     None => self.saved_discoveries(cx),
                 },
@@ -341,8 +341,13 @@ impl PaperWorkspace {
             )
             .when_some(refreshing, |el, key| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
             .when_some(warn, |el, warn| el.child(warn))
-            .when(found.items.is_empty() && !can_clear, |el| el.child(empty_state(self.t("paper.literature.empty"), None, chrome)))
-            .when(can_clear, |el| el.child(empty_state(self.t("paper.literature.filtered"), None, chrome)).when_some(clear, |el, clear| el.child(clear)))
+            .when(found.items.is_empty() && !can_clear, |el| {
+                el.child(empty_state_icon("icons/search.svg", self.t("paper.literature.empty"), None, chrome))
+            })
+            .when(can_clear, |el| {
+                el.child(empty_state_icon("icons/search.svg", self.t("paper.literature.filtered"), None, chrome))
+                    .when_some(clear, |el, clear| el.child(clear))
+            })
             .when(found.cited_scope && !found.items.is_empty(), |el| el.child(div().px(chrome.geo(SPACE_8)).whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.literature.cited_scope"))))
             .when(!shown.is_empty(), |el| {
                 let key = if shown.len() == 1 {

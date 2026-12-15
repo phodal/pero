@@ -2,7 +2,7 @@
 use super::super::model::{author_line, can_select, kept_selection, shelf_count, shelf_counts, shown_workspace_place, status_key, PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspacePlace, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, list_row};
+use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state_icon, list_row};
 
 impl PaperWorkspace {
     pub(super) fn choose_place(&mut self, place: WorkspacePlace, cx: &mut Context<Self>) {
@@ -169,10 +169,21 @@ impl PaperWorkspace {
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
             .when(!has_papers, |el| {
-                el.child(empty_state(empty_library, Some(SharedString::from(empty_copy)), chrome)).child(empty_add)
+                el.child(empty_state_icon(
+                    "icons/file.svg",
+                    empty_library,
+                    Some(SharedString::from(empty_copy)),
+                    chrome,
+                ))
+                .child(empty_add)
             })
             .when(has_papers, |el| {
-                el.child(toolbar).child(head).when(listed.is_empty(), |table| table.child(empty_state(empty_filter, None, chrome))).children(listed)
+                el.child(toolbar)
+                    .child(head)
+                    .when(listed.is_empty(), |table| {
+                        table.child(empty_state_icon("icons/search.svg", empty_filter, None, chrome))
+                    })
+                    .children(listed)
             })
             .when(!chosen.is_empty(), |el| {
                 let count = chosen.len().to_string();
