@@ -115,14 +115,6 @@ impl Workbench {
         // A step of the app ground. The border token is bluer than this surface.
         let edge = Hsla { l: (p.accent_soft.l - 0.06).max(0.), ..p.accent_soft };
         let seam = Hsla { l: (p.accent_soft.l - 0.1).max(0.), ..p.accent_soft };
-        let titlebar = pero_theme::Chrome::from_app(cx).control(pero_theme::WINDOW_TITLEBAR);
-        // The collapsed rail keeps the rounded content cutout clear of this seam.
-        // An open sidebar meets the page on a square edge, so the seam starts at the band.
-        let below_band = if self.sidebar_collapsed {
-            titlebar + px(pero_theme::RADIUS_PANEL + 4.)
-        } else {
-            titlebar
-        };
         div()
             .id("sidebar-resize")
             .group("sidebar-resize")
@@ -135,7 +127,7 @@ impl Workbench {
             .right_0()
             .w(px(10.))
             .h_full()
-            .child(div().absolute().right_0().top(below_band).bottom_0().w(px(1.)).bg(edge)
+            .child(div().absolute().right_0().top_0().bottom_0().w(px(1.)).bg(edge)
                 .group_hover("sidebar-resize", |el| el.bg(seam))
                 .when(self.resizing_sidebar || self.sidebar_resize_focus.is_focused(window), |el| el.bg(seam)))
             .child(self.view_bounds.sidebar.probe("resize".into()))
