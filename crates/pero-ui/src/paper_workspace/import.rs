@@ -1,5 +1,5 @@
 //! Add a paper: public search, a local PDF, or a saved text snapshot.
-use super::super::model::{accept_pdf, import_request, parse_paper, pdf_import_path, PDF_IMPORT_LIMIT};
+use super::super::model::{accept_pdf, import_request, literature_first_search, literature_request, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, PDF_IMPORT_LIMIT};
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
@@ -54,9 +54,9 @@ impl PaperWorkspace {
     }
 
     fn find_import(&self, cx: &mut Context<Self>) -> AnyElement {
-        let error = self.literature_error.clone();
-        let found = self.literature.clone();
-        let first = super::super::model::literature_first_search(self.literature_busy, self.literature.is_some());
+        let error = self.import_search_error.clone();
+        let found = self.import_found.clone();
+        let first = literature_first_search(self.literature_busy && self.literature_importing, found.is_some());
         div()
             .flex()
             .flex_col()
@@ -67,6 +67,122 @@ impl PaperWorkspace {
             .when_some(first, |el, key| el.child(self.literature_wait(key, cx)))
             .when_some(found, |el, found| el.child(self.literature_hits(found, cx)))
             .into_any_element()
+    }
+
+    pub(super) fn enter_import(&mut self, cx: &mut Context<Self>) {
+        if self.import_open {
+            return;
+        }
+        self.discover_query = self.found_query.read(cx).value().to_string();
+        self.import_open = true;
+        self.search_query_pending = true;
+    }
+
+    pub(super) fn leave_import(&mut self, cx: &mut Context<Self>) {
+        if !self.import_open {
+            return;
+        }
+        self.import_query = self.found_query.read(cx).value().to_string();
+        self.import_open = false;
+        self.search_query_pending = true;
+    }
+
+    pub(super) fn sync_search_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.search_query_pending {
+            return;
+        }
+        self.search_query_pending = false;
+        let next = if self.import_open { self.import_query.clone() } else { self.discover_query.clone() };
+        self.found_query.update(cx, |state, cx| state.set_value(next, window, cx));
+    }
+
+    pub(super) fn search_literature(&mut self, query: String, cx: &mut Context<Self>) {
+        let importing = self.import_open;
+        let source = if importing { self.import_source } else { self.literature_source };
+        let order = if importing { self.import_order } else { self.literature_order };
+        let body = match literature_request(&query, source, order) {
+            Ok(body) => body,
+            Err(key) => {
+                let message = self.t(key).to_string();
+                if importing {
+                    self.import_search_error = Some(message);
+                    self.import_found = None;
+                } else {
+                    self.literature_error = Some(message);
+                }
+                cx.notify();
+                return;
+            }
+        };
+        if self.literature_busy {
+            return;
+        }
+        self.literature_busy = true;
+        self.literature_importing = importing;
+        self.add_error = None;
+        self.literature_generation += 1;
+        let generation = self.literature_generation;
+        if importing {
+            self.import_found = None;
+            self.import_search_error = None;
+        } else {
+            self.literature_error = None;
+            self.discovery_notice = None;
+        }
+        let apps = crate::native::apps();
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = apps.app_api("paper-agent", "POST", "/api/search", body).map_err(|error| error.to_string())?;
+                    parse_literature(&bytes)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.literature_generation != generation {
+                    return;
+                }
+                this.literature_busy = false;
+                this.literature_importing = false;
+                match loaded {
+                    Ok(found) => {
+                        let ids = thumbnail_ids(&found.items);
+                        if importing {
+                            this.import_found = Some(found);
+                            this.import_search_error = None;
+                        } else {
+                            this.literature = Some(found);
+                            this.literature_error = None;
+                        }
+                        this.keep_search_thumbs(&ids);
+                        for id in ids {
+                            this.load_thumbnail(id, cx);
+                        }
+                    }
+                    Err(error) => {
+                        if importing {
+                            this.import_search_error = Some(error);
+                        } else {
+                            this.literature_error = Some(error);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn keep_search_thumbs(&mut self, ids: &[String]) {
+        let mut keep = ids.to_vec();
+        if let Some(found) = &self.literature {
+            keep.extend(thumbnail_ids(&found.items));
+        }
+        if let Some(found) = &self.import_found {
+            keep.extend(thumbnail_ids(&found.items));
+        }
+        self.literature_thumbs.retain(|id, _| keep.iter().any(|kept| kept == id));
     }
 
     fn pdf_import(&self, cx: &mut Context<Self>) -> AnyElement {

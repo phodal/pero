@@ -130,7 +130,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     search_detail: Option<String>,
     searching: bool,
     search_generation: u64,
-    import_open: bool,
+    import_open: bool, search_query_pending: bool,
     importing: bool,
     fetching_full: bool,
     import_error: Option<String>,
@@ -141,11 +141,11 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     import_content: Entity<TextareaState>,
     link: research_link::LinkDesk,
     fields_locale: String,
-    found_query: Entity<InputState>,
-    literature: Option<super::model::LiteratureSearch>,
+    found_query: Entity<InputState>, discover_query: String, import_query: String,
+    literature: Option<super::model::LiteratureSearch>, import_found: Option<super::model::LiteratureSearch>,
     discovery: Option<super::model::OpenDiscovery>,
-    literature_error: Option<String>, discovery_notice: Option<&'static str>, add_error: Option<(String, String)>,
-    literature_busy: bool, literature_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>,
+    literature_error: Option<String>, import_search_error: Option<String>, discovery_notice: Option<&'static str>, add_error: Option<(String, String)>,
+    literature_busy: bool, literature_importing: bool, literature_source: Option<&'static str>, import_source: Option<&'static str>, literature_order: super::model::LiteratureOrder, import_order: super::model::LiteratureOrder, literature_full_text: bool, literature_details: Option<String>,
     literature_generation: u64,
     literature_thumbs: std::collections::HashMap<String, Option<Vec<u8>>>,
     literature_thumb_busy: std::collections::HashSet<String>,
@@ -258,7 +258,7 @@ impl PaperWorkspace {
             search_detail: None,
             searching: false,
             search_generation: 0,
-            import_open: false,
+            import_open: false, search_query_pending: false,
             importing: false,
             fetching_full: false,
             import_error: None,
@@ -269,11 +269,11 @@ impl PaperWorkspace {
             import_content,
             link,
             fields_locale: String::new(),
-            found_query,
-            literature: None,
+            found_query, discover_query: String::new(), import_query: String::new(),
+            literature: None, import_found: None,
             discovery: None,
-            literature_error: None, discovery_notice: None, add_error: None,
-            literature_busy: false, literature_source: None, literature_order: super::model::LiteratureOrder::Relevance, literature_full_text: false, literature_details: None,
+            literature_error: None, import_search_error: None, discovery_notice: None, add_error: None,
+            literature_busy: false, literature_importing: false, literature_source: None, import_source: None, literature_order: super::model::LiteratureOrder::Relevance, import_order: super::model::IMPORT_LITERATURE_ORDER, literature_full_text: false, literature_details: None,
             literature_generation: 0,
             literature_thumbs: std::collections::HashMap::new(),
             literature_thumb_busy: std::collections::HashSet::new(),
@@ -403,7 +403,7 @@ impl PaperWorkspace {
         self.preview = Some(id.clone());
         self.read_generation += 1; self.touch_object();
         let generation = self.read_generation;
-        self.import_open = false;
+        self.leave_import(cx);
         self.record = None;
         self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pin_digest: None, pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
@@ -452,7 +452,7 @@ impl PaperWorkspace {
         self.comparing = false;
         self.bundle = None; self.values.layout_mark = None;
         if tab != WorkspaceTab::Library {
-            self.import_open = false;
+            self.leave_import(cx);
             self.interrupt_link();
         }
         if tab == WorkspaceTab::Results && !self.matrix.loaded { self.load_matrix(cx); }
@@ -497,7 +497,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
@@ -613,7 +613,7 @@ impl PaperWorkspace {
                 cx,
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.import_open = !this.import_open;
+                if this.import_open { this.leave_import(cx); } else { this.enter_import(cx); }
                 this.reading = None; this.records_open = false; this.queued_ask = false; this.return_results = false; this.return_compare = false; this.touch_object();
                 this.import_error = None;
                 if this.import_open {

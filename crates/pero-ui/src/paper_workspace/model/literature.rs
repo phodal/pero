@@ -71,6 +71,17 @@ impl LiteratureOrder {
     }
 }
 
+/// Add-papers search starts at newest and has no title sort. Discover starts at relevance and can sort by title.
+pub(crate) const IMPORT_LITERATURE_ORDER: LiteratureOrder = LiteratureOrder::Newest;
+
+pub(crate) fn literature_orders(importing: bool) -> &'static [LiteratureOrder] {
+    if importing {
+        &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited]
+    } else {
+        &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title]
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HitLinkKind {
     Original,
@@ -409,5 +420,12 @@ mod tests {
     fn malformed_multibyte_publication_day_does_not_panic() {
         assert_eq!(publication_day("2026-01-€"), "2026-01-€");
         assert_eq!(publication_day("发布于 2026-01-09T00:00:00Z"), "2026-01-09");
+    }
+
+    #[test]
+    fn import_search_orders_start_at_newest_without_title() {
+        assert_eq!(IMPORT_LITERATURE_ORDER, LiteratureOrder::Newest);
+        assert_eq!(literature_orders(true), &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited]);
+        assert_eq!(literature_orders(false), &[LiteratureOrder::Relevance, LiteratureOrder::Newest, LiteratureOrder::Cited, LiteratureOrder::Title]);
     }
 }
