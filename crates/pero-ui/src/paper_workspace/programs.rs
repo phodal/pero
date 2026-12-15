@@ -7,7 +7,7 @@ use super::PaperWorkspace;
 #[path = "program_form.rs"]
 mod form;
 use gpui_kit::{component::{input::{InputState, TextareaState}, *}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
+use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
 
 pub(super) struct ProgramDesk {
     pub items: Vec<ProgramSummary>,
