@@ -215,6 +215,7 @@ impl PaperWorkspace {
                 .when(beside, |el| el.flex_row())
                 .when(!beside, |el| el.flex_col())
                 .child(reader)
+                .when(beside && records.is_some(), |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::ResearchRecords, cx)))
                 .when_some(records, |el, records| el.child(records))
                 .into_any_element();
         };
@@ -229,6 +230,7 @@ impl PaperWorkspace {
                 .when(beside, |el| el.flex_row())
                 .when(!beside, |el| el.flex_col())
                 .child(reader)
+                .when(beside, |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::ResearchRecords, cx)))
                 .child(records)
                 .into_any_element(),
             None => reader,

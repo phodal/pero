@@ -1800,6 +1800,7 @@
   "paper.library.open_research_workspace": "打开研究工作台",
   "paper.resize.library_inspector": "调整论文详情宽度",
   "paper.resize.search_preview": "调整检索结果宽度",
+  "paper.resize.research_records": "调整研究记录宽度",
   "paper.library.clear": "取消选择",
   "paper.library.selected": "已选",
   "paper.library.column": "论文",

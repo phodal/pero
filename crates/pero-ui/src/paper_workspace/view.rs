@@ -546,7 +546,7 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
-            .child(self.body(viewport_w >= 760., viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
+            .child(self.body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
             .child(self.figure_panel(cx))
             .child(self.split_drag_layer(viewport_w, viewport_w >= 760. && self.records_open, cx))
     }
