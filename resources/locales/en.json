@@ -1798,6 +1798,8 @@
   "paper.library.updating": "Updating library…",
   "paper.library.find": "Find more papers",
   "paper.library.open_research_workspace": "Open Research Workspace",
+  "paper.resize.library_inspector": "Resize paper details",
+  "paper.resize.search_preview": "Resize search results",
   "paper.library.clear": "Clear selection",
   "paper.library.selected": "Selected",
   "paper.library.column": "Paper",

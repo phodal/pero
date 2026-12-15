@@ -73,6 +73,9 @@ impl PaperWorkspace {
 
     pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         let chosen = rows.iter().find(|row| Some(row.paper.id.as_str()) == selected);
+        let inspector = chosen
+            .filter(|_| library_split || self.preview.is_some())
+            .map(|row| self.inspector(row.paper, row.status, library_split, cx));
         div()
             .flex()
             .flex_col()
@@ -85,9 +88,18 @@ impl PaperWorkspace {
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
+                    .when(library_split, |el| el.flex_row())
                     .when(!library_split, |el| el.flex_col())
-                    .child(self.paper_list(rows, selected, cx))
-                    .children(chosen.filter(|_| library_split || self.preview.is_some()).map(|row| self.inspector(row.paper, row.status, library_split, cx))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .when(library_split, |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
+                            .child(self.paper_list(rows, selected, cx)),
+                    )
+                    .when(library_split && inspector.is_some(), |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx)))
+                    .children(inspector),
             )
             .into_any_element()
     }
