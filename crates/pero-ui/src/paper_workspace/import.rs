@@ -73,7 +73,7 @@ impl PaperWorkspace {
             .min_h_0()
             .child(self.literature_bar(cx))
             .when_some(error, |el, error| el.child(self.literature_failure(error, cx)))
-            .when_some(first, |el, key| el.child(self.literature_wait(key, cx)))
+            .when(first.is_some(), |el| el.child(self.literature_skeleton(cx)))
             .when_some(found, |el, found| el.child(self.literature_hits(found, true, cx)))
             .into_any_element()
     }

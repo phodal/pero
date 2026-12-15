@@ -1842,6 +1842,7 @@
   "paper.literature.public": "查询会发送到所选公共文献服务。",
   "paper.literature.warn_one": "有一个来源暂不可用。其他结果已就绪。",
   "paper.literature.warn_many": "有部分来源暂不可用。其他结果已就绪。",
+  "paper.literature.warn_details": "来源说明",
   "paper.load_failed": "论文无法加载",
   "paper.loading": "正在加载…",
   "paper.no_text": "这份快照没有保存正文",

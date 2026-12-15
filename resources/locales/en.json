@@ -1842,6 +1842,7 @@
   "paper.literature.public": "Queries are sent to the selected public literature services.",
   "paper.literature.warn_one": "One source is unavailable. Other results are ready.",
   "paper.literature.warn_many": "Some sources are unavailable. Other results are ready.",
+  "paper.literature.warn_details": "Source details",
   "paper.load_failed": "Papers could not load",
   "paper.loading": "Loading…",
   "paper.no_text": "This snapshot has no saved text",
