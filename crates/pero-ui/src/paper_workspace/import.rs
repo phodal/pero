@@ -3,7 +3,8 @@ use super::super::model::{accept_pdf, focus_discover_search, import_request, lit
 use super::PaperWorkspace;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, action_button, feedback, search_field, segmented_option, segmented_track,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, feedback, search_field, segmented_option,
+    segmented_track,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,7 +24,7 @@ impl PaperWorkspace {
             (ImportMode::Snapshot, "paper.import.snapshot"),
             (ImportMode::Link, "paper.import.link"),
         ];
-        let switch = div().flex_shrink_0().px(chrome.geo(SPACE_16)).pt(chrome.geo(SPACE_12)).child(segmented_track(chrome).children(
+        let switch = div().flex_shrink_0().px(chrome.geo(SPACE_16)).child(segmented_track(chrome).children(
             modes.into_iter().enumerate().map(|(index, (mode, key))| {
                 segmented_option(("paper-import-mode", index), self.t(key), self.import_mode == mode, chrome, cx).on_click(cx.listener(
                     move |this, _, _, cx| {
@@ -43,6 +44,14 @@ impl PaperWorkspace {
             .flex_col()
             .flex_1()
             .min_h_0()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px(chrome.geo(SPACE_16))
+                    .pt(chrome.geo(SPACE_12))
+                    .text_size(chrome.text(TYPE_HEADING))
+                    .child(self.t("paper.import.heading")),
+            )
             .child(switch)
             .child(match self.import_mode {
                 ImportMode::Find => self.find_import(cx),
@@ -246,6 +255,7 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_12))
             .px(chrome.geo(SPACE_16))
             .py(chrome.geo(SPACE_12))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.pdf_file")))
             .child(
                 action_button(
                     "paper-import-pdf",
@@ -284,8 +294,11 @@ impl PaperWorkspace {
                     },
                 ))
             })))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.title")))
             .child(search_field(Input::new(&self.import_title), chrome).w_full())
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.url_label")))
             .child(search_field(Input::new(&self.import_url), chrome).w_full())
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.import.content")))
             .child(Textarea::new(&self.import_content).h(px(180.)).w_full())
             .child(
                 div()
