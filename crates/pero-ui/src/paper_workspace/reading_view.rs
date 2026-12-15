@@ -1,6 +1,6 @@
 //! The reader chooses saved text, the PDF, a TeX preview, or the official page.
 use gpui_kit::{component::Disableable, prelude::*, *};
-use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_12, segmented_option, segmented_track};
+use pero_theme::{action_button, feedback, feedback_actions, ActionKind, Chrome, FeedbackKind, SPACE_8, SPACE_12, segmented_option, segmented_track};
 
 use super::super::model::{open_link, pdf_view_ready, shown_reading, PaperLink, PaperRecord, ReadingView};
 use super::PaperWorkspace;
@@ -14,7 +14,6 @@ impl PaperWorkspace {
         let locked = locks_text(reading);
         let pages = reading.pdf.as_ref().is_some_and(|pdf| !pdf.pages.is_empty());
         let view = shown_reading(reading.view, reading.tex_preview, pages, locked);
-        let modes = (!locked).then(|| self.reading_modes(cx));
         let hit = reading.passage.as_ref().filter(|hit| hit.paper_id == reading.id);
         let passage = hit.map(|hit| (hit.heading.clone(), hit.content.clone()));
         let pdf = match view {
@@ -43,7 +42,32 @@ impl PaperWorkspace {
         };
         let lookup_row = lookup.map(|(error, id, generation, url)| self.pdf_lookup_error(id, generation, error, url, cx));
         let chrome = Chrome::from_app(cx);
-        div().flex().flex_col().gap(chrome.geo(SPACE_12)).when_some(lookup_row, |el, row| el.child(row)).when_some(modes, |el, modes| el.child(modes)).when_some(body, |el, body| el.child(body)).into_any_element()
+        div().flex().flex_col().gap(chrome.geo(SPACE_12)).when_some(lookup_row, |el, row| el.child(row)).when_some(body, |el, body| el.child(body)).into_any_element()
+    }
+
+    pub(super) fn reader_bar(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let modes = (!locks_text(reading)).then(|| self.reading_modes(cx));
+        let pager = self.pinned_reader_tools(reading, cx);
+        if modes.is_none() && pager.is_none() {
+            return None;
+        }
+        let chrome = Chrome::from_app(cx);
+        Some(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .flex_shrink_0()
+                .gap(chrome.geo(SPACE_12))
+                .px(chrome.geo(SPACE_12))
+                .py(chrome.geo(SPACE_8))
+                .bg(chrome.palette.surface)
+                .border_b_1()
+                .border_color(chrome.palette.border)
+                .when_some(modes, |el, modes| el.child(modes))
+                .when_some(pager, |el, pager| el.child(pager))
+                .into_any_element(),
+        )
     }
 
     pub(super) fn choose_reading(&mut self, view: ReadingView, cx: &mut Context<Self>) {

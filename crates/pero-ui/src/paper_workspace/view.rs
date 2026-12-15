@@ -914,7 +914,7 @@ impl PaperWorkspace {
             let chrome = Chrome::from_app(cx);
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
-        let tools = reading.record.as_ref().and_then(|_| self.pinned_reader_tools(reading, cx));
+        let tools = reading.record.as_ref().and_then(|_| self.reader_bar(reading, cx));
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
