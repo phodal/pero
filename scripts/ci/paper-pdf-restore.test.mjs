@@ -4,17 +4,18 @@ import { paperComponents, drain } from './paper-component-harness.mjs';
 
 // Exercise the complete production Viewer/Pages through the public plugin seams.
 // The pinned plugin's viewport gate is checked separately in build/apps.test.mjs.
-for (const mode of ['saved', 'focus', 'focus-before-layout']) {
-  test(`PDF restoration honors numeric zoom and citation priority: ${mode}`, async () => {
+for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
+  test(`PDF restoration honors saved zoom intent and citation priority: ${mode}`, async () => {
     const document = { id: 'pdf', fileDigest: 'digest', paperId: 'paper', pages: [{ number: 1, text: '', width: 100, height: 200 }, { number: 2, text: '', width: 100, height: 200 }] };
-    const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 1, zoom: 1.75, position: { x: 3, y: 7 }, selection: null, mode: 'pdf' };
+    const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 1, zoom: 1.75, position: { x: 3, y: 7 }, selection: mode === 'fit-page' ? null : { start: { page: 0, index: 1 }, end: { page: 0, index: 4 } }, mode: 'pdf', ...(mode === 'fit-page' ? { zoomMode: 'fit-page' } : {}) };
     const focus = { documentId: 'pdf', page: 2, rects: [{ x: 0.2, y: 0.3 }] };
     const zooms = [], jumps = [], selections = [], listeners = new Set();
     let ready = false;
     const stop = () => () => {};
     const scroll = { getMetrics: () => ({ currentPage: 1, pageVisibilityMetrics: ready ? [{ pageNumber: 1, original: { pageX: 0, pageY: 0 }, viewportX: 0, viewportY: 0 }] : [] }), onScroll: stop, scrollToPage: value => jumps.push(value) };
     const scrollCapability = { forDocument: () => scroll, onLayoutReady: callback => { listeners.add(callback); return () => listeners.delete(callback); } };
-    const zoom = { requestZoom: value => zooms.push(value), getState: () => ({ currentZoomLevel: 1 }), onStateChange: stop };
+    let zoomLevel = 'fit-page';
+    const zoom = { requestZoom: value => { zooms.push(value); zoomLevel = value; }, getState: () => ({ currentZoomLevel: 1, zoomLevel }), onStateChange: stop };
     const selected = { getState: () => ({ selection: null }), onSelectionChange: stop, onBeginSelection: stop, onEndSelection: stop, onEmptySpaceClick: stop, setSelection: value => { selections.push(value); return { toPromise: () => Promise.resolve() }; } };
     const components = paperComponents({}, { modules: {
       '@embedpdf/pdfium/pdfium.wasm': '/pdfium.wasm',
@@ -38,11 +39,16 @@ for (const mode of ['saved', 'focus', 'focus-before-layout']) {
     ready = true;
     for (const callback of listeners) callback({ documentId: 'pdf' });
     await drain();
-    if (mode === 'saved') {
-      assert.deepEqual(zooms, [1.75]);
+    if (mode === 'saved' || mode === 'fit-page') {
+      const expectedZoomRequests = mode === 'saved' ? [1.75] : [];
+      assert.deepEqual(zooms, expectedZoomRequests);
+      host.props.chrome.preserveView.current();
+      assert.deepEqual(zooms, expectedZoomRequests, 'changing surrounding UI must not silently change zoom intent');
+      const persisted = JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest'));
+      assert.equal(persisted.zoomMode, mode === 'fit-page' ? 'fit-page' : undefined);
       assert.equal(jumps.length, 1); assert.equal(jumps[0].pageNumber, 1);
-      assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify(initial.position));
-      assert.deepEqual(selections, [null]);
+      assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify(mode === 'fit-page' ? undefined : initial.position));
+      assert.deepEqual(selections.map(value => JSON.stringify(value)), mode === 'fit-page' ? [] : [JSON.stringify(initial.selection)]);
     } else {
       assert.deepEqual(zooms, [], 'explicit focus must not inherit saved zoom');
       assert.deepEqual(selections, [], 'explicit focus must not restore an old selection');
@@ -50,7 +56,7 @@ for (const mode of ['saved', 'focus', 'focus-before-layout']) {
       assert.equal(JSON.stringify(jumps[0].pageCoordinates), JSON.stringify({ x: 20, y: 60 }));
     }
     for (const callback of listeners) callback({ documentId: 'pdf' });
-    assert.equal(jumps.length, 1, 'repeated layout events must not restore twice');
+    assert.equal(jumps.length, 1, 'initial restoration must not run twice');
     host.unmount(); viewer.unmount();
   });
 }

@@ -142,3 +142,29 @@ Paper Agent changes. The selected paper was *Language Models Need Sleep*
   tests, TypeScript typechecking, and the App bundle build passed.
   This pass inspected the Native light layout. Dark and narrow windows,
   Electron, and signed release packaging were outside the verification.
+
+## Keep a question open when resizing
+
+Resizing the paper window is layout input, not a signal that Host Chat
+closed. A wider window keeps the current unsent question and the reader's
+question mode. The Host's close event restores the reading actions. Escape
+inside the reader remains available to leave question mode.
+
+The production App browser regression expands from 390px to 1000px while
+asking about the open paper. The Electron PDF journey checks the real Host
+draft and pixel-hit close control while resizing the window from 1000px to
+1440px, then separately verifies that opening and closing Ask preserves the
+PDF and selected text. These checks use fixtures, not a live research model.
+
+## Return from a PDF citation
+
+An evidence jump within the currently open PDF keeps one return point for
+the current reading visit. A single action goes back to the previous page and
+position, hands focus back to the reader, and consumes the return point. It
+keeps the current Fit page or fixed zoom choice; the return point is not a
+bookmark or restart setting. Cross-document opens do not offer this action.
+
+The Electron matrix flow exercises page 1 → evidence on another page →
+resize → return, both fitted and at a fixed zoom with page 1 already scrolled.
+It verifies the page, the exact vertical offset in the fixed-zoom case, and
+reader focus after return. The PDF and Agent are fixture inputs.

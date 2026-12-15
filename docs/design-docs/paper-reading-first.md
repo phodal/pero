@@ -17,9 +17,10 @@ Back, title, page controls, zoom and Ask. Text-only sources retain the existing
 scientific renderer; failed PDF downloads expose retry and text fallback.
 
 The PDF navigation is portalled into that bar from the live viewer. Opening or
-closing Ask retains the viewer rather than remounting it, and fixes its current
-numeric zoom before changing the available width. Selection, page and scroll
-remain owned by EmbedPDF. Citation navigation within the same document uses its
+closing Ask retains the viewer rather than remounting it. Fit page recalculates
+against the space available after a layout change; explicit numeric zoom stays
+fixed. The reader remembers that choice with the exact document's reading
+position across reopening. Selection, page and scroll remain owned by EmbedPDF. Citation navigation within the same document uses its
 existing scroll capability; another saved version still opens by document ID.
 
 Selection reveals highlight/note and discussion actions. The PDF context menu

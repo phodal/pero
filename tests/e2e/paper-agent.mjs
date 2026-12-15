@@ -352,7 +352,9 @@ try {
   }
   const savedImageOnly = await exerciseImageOnly({frame,page,profile,out});
   const savedPdf = await exercisePdf({frame,page,app,out,fixture:pdfFixture,profile});
+  checks.push('resizing keeps an open Host Chat draft and Paper question mode; the real Host close restores reading actions without Escape');
   checks.push('reading-only default at 1440x900, retained viewer/zoom/selection across Ask, selected-text question context');
+  checks.push('same-PDF matrix citation returns to the original page and within-page offset after resize, without changing Fit or fixed zoom');
   checks.push('PDF pointer highlight, contextual crop, native image copy, inline manual matrix, source navigation and PDF failure recovery');
   checks.push('full-text retrieval -> Host ACP answer -> exact PDF quotation highlight');
   await backToLibrary(frame);
@@ -364,6 +366,9 @@ try {
   await page.addInitScript(installPaperFetchObserver);
   await expect(page.locator('iframe[title="paper-agent"]')).toHaveCount(0);
   observe(page);
+  // The restart window exists before its Host/renderer are ready. The
+  // desktop menu rejects locale changes until that startup handshake.
+  await page.waitForFunction(() => window.peroDiagnostics && !document.getElementById('loading'), undefined, { timeout: 60000 });
   await app.evaluate(({Menu,BrowserWindow})=>{Menu.getApplicationMenu().getMenuItemById('locale-en').click();BrowserWindow.getAllWindows()[0].setSize(1440,900);});
   frame=await openPaper(page);
   await exerciseTextSearchLocations({ frame, page, out, saved: savedTextSearch });
@@ -395,7 +400,7 @@ try {
   if (app) {
     const page = await app.firstWindow();
     await page.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
-    await writeFile(resolve(out, 'failure-chat.json'), await page.evaluate(() => window.peroDiagnostics.snapshot()));
+    await writeFile(resolve(out, 'failure-chat.json'), await page.evaluate(() => window.peroDiagnostics?.snapshot() ?? '{}').catch(() => '{}'));
     await writeFile(resolve(out, 'fixture-errors.jsonl'), await readFile(capture + '.errors.jsonl', 'utf8').catch(() => ''));
     console.error('Paper Agent failure state', { errors, agentTrace: agentTrace.slice(-8), fixtureTurns: await fixtureTurns(), state: await page.evaluate(() => {
       const value = JSON.parse(window.peroDiagnostics?.snapshot() ?? '{}');

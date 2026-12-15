@@ -3,7 +3,7 @@ import type { PdfDocument } from './types';
 
 /** App-local view state, never annotation/evidence or a document identity source. */
 export type PdfReaderState = {
-  schema: 1; documentId: string; fileDigest: string; page: number; zoom: number;
+  schema: 1; documentId: string; fileDigest: string; page: number; zoom: number; zoomMode?: 'fit-page';
   position: { x: number; y: number }; selection: SelectionRangeX | null; mode: 'text' | 'pdf';
 };
 export function readerStateKey(document: PdfDocument) { return `pero.paper.pdf-view:${document.id}:${document.fileDigest}`; }
@@ -19,6 +19,7 @@ export function parseReaderState(raw: string | null, document: PdfDocument): Pdf
     if (value?.schema !== 1 || value.documentId !== document.id || value.fileDigest !== document.fileDigest ||
       !Number.isInteger(value.page) || value.page < 1 || value.page > document.pages.length ||
       typeof value.zoom !== 'number' || !Number.isFinite(value.zoom) || value.zoom <= 0 || value.zoom > 100 ||
+      (value.zoomMode !== undefined && value.zoomMode !== 'fit-page') ||
       !point(value.position) || !['text', 'pdf'].includes(value.mode) ||
       !(value.selection === null || (glyph(value.selection?.start) && glyph(value.selection?.end)))) return null;
     return value as PdfReaderState;
