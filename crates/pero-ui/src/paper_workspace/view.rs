@@ -467,9 +467,12 @@ impl PaperWorkspace {
     }
 
     fn cycle_preview(&mut self, id: &str, cx: &mut Context<Self>) {
-        let next = cycle_status(status_of(&self.shelf, id));
+        self.set_preview_status(id, cycle_status(status_of(&self.shelf, id)), cx);
+    }
+
+    pub(super) fn set_preview_status(&mut self, id: &str, status: ShelfStatus, cx: &mut Context<Self>) {
         let mut shelf = self.shelf.clone();
-        shelf.insert(id.to_string(), next);
+        shelf.insert(id.to_string(), status);
         self.set_shelf(shelf);
         cx.notify();
     }

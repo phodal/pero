@@ -2,8 +2,8 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{
-    content_kind_key, fetched_year, open_link, paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, status_key, CompareDraft, PaperLink, PaperRecord,
-    PdfNote, ShelfStatus,
+    content_kind_key, fetched_year, open_link, paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, status_key, status_of, CompareDraft, PaperLink,
+    PaperRecord, PdfNote, ShelfStatus,
 };
 use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question, question_returns_focus};
 use super::super::paper_notes::{note_line, recent_notes};
@@ -418,9 +418,18 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    pub(super) fn workspace_panel(&self, paper_id: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn workspace_panel(&self, paper_id: &str, status: ShelfStatus, cx: &mut Context<Self>) -> AnyElement {
         let count = workspace_study_count(&self.library, paper_id);
         let chrome = Chrome::from_app(cx);
+        let status_id = paper_id.to_string();
+        let workspace = cx.entity().downgrade();
+        let choices = [
+            (ShelfStatus::ToRead, "paper.status.to_read"),
+            (ShelfStatus::Reading, "paper.status.reading"),
+            (ShelfStatus::Reviewed, "paper.status.reviewed"),
+        ];
+        let status_label = self.t(status_key(status)).to_string();
+        let choice_labels: Vec<(ShelfStatus, String)> = choices.into_iter().map(|(next, key)| (next, self.t(key).to_string())).collect();
         div()
             .flex()
             .flex_col()
@@ -428,6 +437,27 @@ impl PaperWorkspace {
             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.workspace.title")))
             .child(list_row("paper-brief", self.t("paper.brief.title"), Some(SharedString::from(self.t("paper.brief.unavailable"))), None, false, None, chrome))
             .child(empty_state(self.t("paper.brief.unavailable_copy"), None, chrome))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(chrome.geo(SPACE_8))
+                    .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.workspace.status")))
+                    .child(
+                        action_button("paper-workspace-status", status_label, ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
+                            choice_labels.iter().fold(menu, |menu, (next, label)| {
+                                let workspace = workspace.clone();
+                                let status_id = status_id.clone();
+                                let next = *next;
+                                menu.item(PopupMenuItem::new(label.clone()).checked(next == status).on_click(move |_, _, cx| {
+                                    let _ = workspace.update(cx, |this, cx| this.set_preview_status(&status_id, next, cx));
+                                }))
+                            })
+                        }),
+                    ),
+            )
             .child(list_row("paper-workspace-project", self.t("paper.workspace.project"), Some(SharedString::from(self.t("paper.workspace.unlinked"))), None, false, None, chrome))
             .when(count > 0, |el| el.child(list_row("paper-workspace-studies", self.t("paper.notes.record"), Some(SharedString::from(count.to_string())), None, false, None, chrome)))
             .into_any_element()
@@ -599,7 +629,7 @@ impl PaperWorkspace {
                 div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(notes).child(files).into_any_element()
             }
             InspectorPane::Related => self.related_panel(id, cx),
-            InspectorPane::Workspace => self.workspace_panel(id, cx),
+            InspectorPane::Workspace => self.workspace_panel(id, status_of(&self.shelf, id), cx),
         }
     }
 }
