@@ -681,13 +681,7 @@ impl PaperWorkspace {
             return self.record_body(cx);
         }
         if self.loading && self.library.papers.is_empty() && self.error.is_none() {
-            let chrome = Chrome::from_app(cx);
-            return div()
-                .px(chrome.geo(SPACE_24))
-                .py(chrome.geo(SPACE_16))
-                .text_color(chrome.palette.text_muted)
-                .child(self.t("paper.loading"))
-                .into_any_element();
+            return self.library_skeleton(cx);
         }
         let content = match self.tab {
             WorkspaceTab::Library => self.library_body(wide, cx),

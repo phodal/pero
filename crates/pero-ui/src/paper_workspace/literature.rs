@@ -109,6 +109,14 @@ impl PaperWorkspace {
     }
 
     pub(super) fn literature_skeleton(&self, cx: &mut Context<Self>) -> AnyElement {
+        self.placeholder_skeleton("paper-literature-skeleton", "paper.search.loading", cx)
+    }
+
+    pub(super) fn library_skeleton(&self, cx: &mut Context<Self>) -> AnyElement {
+        self.placeholder_skeleton("paper-library-skeleton", "paper.loading", cx)
+    }
+
+    fn placeholder_skeleton(&self, id: &'static str, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let bar = |width: f32| {
             div()
@@ -119,7 +127,7 @@ impl PaperWorkspace {
                 .into_any_element()
         };
         div()
-            .id("paper-literature-skeleton")
+            .id(id)
             .flex()
             .flex_col()
             .flex_1()
@@ -128,10 +136,10 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_16))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_12))
-            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.search.loading")))
+            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t(label)))
             .children((0usize..3).map(|row| {
                 div()
-                    .id(("paper-literature-skeleton-row", row))
+                    .id((id, row))
                     .flex()
                     .flex_col()
                     .gap(chrome.geo(SPACE_8))
@@ -736,7 +744,7 @@ impl PaperWorkspace {
 
     fn discovery_works(&self, batch: DiscoveryBatchView, cx: &mut Context<Self>) -> AnyElement {
         let cards: Vec<AnyElement> = batch.works.iter().enumerate().map(|(index, work)| self.discovery_card(index, &batch, work, cx)).collect();
-        let relations = self.discovery_relations(&batch.seed_id, batch.work_id.clone(), cx);
+        let relations = self.discovery_relations(&batch.seed_id, batch.work_id.clone(), &batch.relation, cx);
         let pages = self.discovery_pages(&batch, cx);
         let history = self.exploration_history(Some(&batch.id), cx);
         let chrome = Chrome::from_app(cx);
@@ -882,14 +890,14 @@ impl PaperWorkspace {
             .into_any_element()
     }
 
-    fn discovery_relations(&self, seed_id: &str, work_id: String, cx: &mut Context<Self>) -> AnyElement {
+    fn discovery_relations(&self, seed_id: &str, work_id: String, current: &str, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let seed_id = seed_id.to_string();
         let work = (!work_id.is_empty()).then_some(work_id);
         segmented_track(chrome).children(["related", "references", "citing"].into_iter().enumerate().map(|(index, relation)| {
             let seed = seed_id.clone();
             let matched = work.clone();
-            segmented_option(("paper-discovery-relation", index), self.relation_label(relation), false, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
+            segmented_option(("paper-discovery-relation", index), self.relation_label(relation), current == relation, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.start_discovery(seed.clone(), relation.to_string(), 1, matched.clone(), cx);
             }))
         })).into_any_element()
