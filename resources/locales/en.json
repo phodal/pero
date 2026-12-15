@@ -2276,6 +2276,7 @@
   "paper.record.heading": "Question and scope",
   "paper.record.close": "Close research records",
   "paper.record.query": "Data query evidence",
+  "paper.record.query.copy": "Link a saved Data query to an exact quotation in a saved report. Arithmetic and scientific interpretation remain separate.",
   "paper.record.query.choose": "Choose a saved query",
   "paper.record.query.claim": "Claim and limitations",
   "paper.record.query.definition": "Definition",

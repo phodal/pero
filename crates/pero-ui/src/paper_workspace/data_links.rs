@@ -96,6 +96,7 @@ impl PaperWorkspace {
             .flex_col()
             .gap(chrome.geo(SPACE_8))
             .child(div().text_size(chrome.text(pero_theme::TYPE_HEADING)).child(self.t("paper.record.query")))
+            .child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.query.copy")))
             .when_some(failure, |el, failure| el.child(failure))
             .when(self.queries.links.is_none() && self.queries.error.is_none(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.query.loading"))))
             .when(self.library.reports.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.record.query.report_first"))))
