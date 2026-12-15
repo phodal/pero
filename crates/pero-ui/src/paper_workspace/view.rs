@@ -66,6 +66,7 @@ mod reader_session;
 #[path = "results.rs"] mod results; #[path = "records.rs"] mod records; #[path = "watch.rs"] mod watch; #[path = "data_links.rs"] mod data_links; #[path = "figure_place.rs"] mod figure_place; #[path = "report_cite.rs"] mod report_cite; #[path = "program_budget.rs"] mod program_budget; #[path = "program_claim.rs"] mod program_claim; #[path = "program_usage.rs"] mod program_usage; #[path = "program_papers.rs"] mod program_papers; #[path = "original_page.rs"] mod original_page; #[path = "reading_view.rs"] mod reading_view; #[path = "library_object.rs"] mod library_object; #[path = "layout_runtime.rs"] mod layout_runtime; #[path = "numeric_prepare.rs"] mod numeric_prepare;
 #[derive(Clone, Copy)]
 enum RecordKind { Keep, Report, Study }
+use super::related::InspectorPane;
 use super::model::{
     content_kind_key, cycle_status, library_refresh_notice, library_retained, open_paper, paper_api_path,
     fetched_year, open_link, paper_rows, parse_library, parse_paper, parse_search, program_seed, search_retained, source_name, status_key, status_of, PaperLink,
@@ -108,7 +109,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     shelf: Shelf,
     filter: ShelfFilter,
     sort: PaperSort,
-    preview: Option<String>,
+    preview: Option<String>, inspector_pane: InspectorPane, inspector_paper: String,
     author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
     summary_generation: u64,
@@ -240,7 +241,7 @@ impl PaperWorkspace {
             shelf: pdf_text::stored_shelf(),
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
-            preview: None,
+            preview: None, inspector_pane: InspectorPane::Overview, inspector_paper: String::new(),
             author_paper: None,
             summary: None,
             summary_generation: 0,
@@ -498,7 +499,7 @@ impl PaperWorkspace {
 
 impl Render for PaperWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_library_focus(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_result_choice(cx);
+        self.sync_placeholders(window, cx); self.sync_search_query(window, cx); self.sync_library_focus(window, cx); self.sync_link_field(window, cx); self.sync_import_focus(window, cx); self.sync_discover_focus(window, cx); self.sync_inspector_pane(); self.sync_result_choice(cx);
         self.sync_ask(window, cx);
         self.hold_html_page(cx);
         self.restore_html_scroll(window);
@@ -781,13 +782,8 @@ impl PaperWorkspace {
     }
 
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        let facts = self.source_facts(paper, cx);
-        let abstract_text = self.abstract_panel(&paper.id, cx);
-        let ask = self.ask_panel(&paper.id, cx);
-        let related = self.related_panel(&paper.id, cx);
-        let workspace = self.workspace_panel(&paper.id, cx);
-        let notes = self.notes_panel(&paper.id, cx);
-        let files = self.file_panel(paper, cx);
+        let sections = self.inspector_sections(paper, cx);
+        let tabs = self.inspector_tabs(cx);
         let authors = self.inspector_authors(&paper.id, &paper.authors, cx);
         let chrome = Chrome::from_app(cx);
         let (read_id, status_id, compare_id) = (paper.id.clone(), paper.id.clone(), paper.id.clone());
@@ -812,13 +808,6 @@ impl PaperWorkspace {
                 chrome,
             ))
             .when(!added.is_empty(), |el| el.child(list_row("paper-inspector-added", added, None, None, false, None, chrome)))
-            .child(facts)
-            .child(abstract_text)
-            .child(ask)
-            .child(related)
-            .child(workspace)
-            .child(notes)
-            .child(files)
             .child(
                 div()
                     .flex()
@@ -850,6 +839,8 @@ impl PaperWorkspace {
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_compare(compare_id.clone(), cx))),
                     ),
             )
+            .child(tabs)
+            .child(sections)
             .into_any_element()
     }
 
