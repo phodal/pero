@@ -718,7 +718,7 @@ impl PaperWorkspace {
 
     fn body(&self, beside: bool, search_beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(reading) = &self.reading {
-            return self.reading_with_hits(reading, search_beside, cx);
+            return self.reading_with_hits(reading, beside, search_beside, cx);
         }
         if self.record.is_some() && !self.results_keep_list() {
             return self.record_body(cx);
