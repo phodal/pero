@@ -1722,6 +1722,7 @@
   "paper.discover.confirm": "选择匹配的论文",
   "paper.discover.empty_works": "这次发现里没有论文",
   "paper.discover.history": "探索历史",
+  "paper.discover.choose_history": "选择一次探索",
   "paper.discover.retained": "更新未完成，仍显示下方已取得的检索结果及其关系。",
   "paper.discover.library_failed": "检索结果已保留，但文库未能更新。",
   "paper.discover.citations": "{count} 次引用 (OpenAlex)",

@@ -1,7 +1,7 @@
 //! Open discovery batch and choice UI.
 use super::super::model::{author_line, grouped_count, is_identity, DiscoveryBatchView, DiscoveryChoice, DiscoveryWork, PaperLink};
 use super::PaperWorkspace;
-use gpui_kit::{component::Disableable, prelude::*, *};
+use gpui_kit::{component::{menu::{DropdownMenu, PopupMenuItem}, Disableable}, prelude::*, *};
 use pero_theme::{
     ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, list_row, list_surface,
     segmented_option, segmented_track,
@@ -12,41 +12,66 @@ impl PaperWorkspace {
         if self.library.discoveries.is_empty() {
             return None;
         }
-        let chrome = Chrome::from_app(cx);
+        let current_id = current.map(str::to_string);
+        let label = self
+            .library
+            .discoveries
+            .iter()
+            .find(|record| Some(record.id.as_str()) == current)
+            .map(|record| {
+                let mut label = record.title.clone();
+                let relation = self.relation_label(&record.trailing);
+                if !relation.is_empty() {
+                    label.push_str(" / ");
+                    label.push_str(&relation);
+                }
+                if record.page > 0 {
+                    label.push_str(" / ");
+                    label.push_str(&record.page.to_string());
+                }
+                label
+            })
+            .unwrap_or_else(|| self.t("paper.discover.choose_history").to_string());
+        let choices = self
+            .library
+            .discoveries
+            .iter()
+            .map(|record| {
+                let mut item = record.title.clone();
+                let relation = self.relation_label(&record.trailing);
+                if !relation.is_empty() {
+                    item.push_str(" / ");
+                    item.push_str(&relation);
+                }
+                if record.page > 0 {
+                    item.push_str(" / ");
+                    item.push_str(&record.page.to_string());
+                }
+                (record.id.clone(), item)
+            })
+            .collect::<Vec<_>>();
+        let workspace = cx.entity().downgrade();
         let busy = self.literature_busy;
-        let rows = self.library.discoveries.iter().enumerate().map(|(index, record)| {
-            let id = record.id.clone();
-            let mut label = record.title.clone();
-            let relation = self.relation_label(&record.trailing);
-            if !relation.is_empty() {
-                label.push_str(" / ");
-                label.push_str(&relation);
-            }
-            if record.page > 0 {
-                label.push_str(" / ");
-                label.push_str(&record.page.to_string());
-            }
-            let row = list_row(("paper-exploration", index), label, None, None, current == Some(record.id.as_str()), None, chrome);
-            if busy {
-                row.into_any_element()
-            } else {
-                row.cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_discovery(id.clone(), cx)))
-                    .into_any_element()
-            }
-        });
+        let chrome = Chrome::from_app(cx);
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap(chrome.geo(SPACE_8))
+                .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.discover.history").to_string()))
                 .child(
-                    div()
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(chrome.palette.text_muted)
-                        .child(self.t("paper.discover.history").to_string()),
+                    action_button("paper-exploration-history", label, ActionKind::Ghost, chrome, cx)
+                        .disabled(busy)
+                        .dropdown_menu(move |menu, _, _| {
+                            choices.clone().into_iter().fold(menu, |menu, (id, item)| {
+                                let workspace = workspace.clone();
+                                let selected = current_id.as_deref() == Some(id.as_str());
+                                menu.item(PopupMenuItem::new(item).checked(selected).on_click(move |_, _, cx| {
+                                    let _ = workspace.update(cx, |this, cx| this.open_discovery(id.clone(), cx));
+                                }))
+                            })
+                        }),
                 )
-                .child(list_surface(chrome).children(rows))
                 .into_any_element(),
         )
     }
