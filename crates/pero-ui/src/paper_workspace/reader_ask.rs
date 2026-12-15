@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use serde_json::Value;
 
-use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, parse_pdf, pdf_path, shown_reading, CompareDraft, ReadingView};
+use super::super::model::{page_context_request, paper_api_path, parse_context_id, parse_paper, parse_pdf, pdf_path, shortcut_search, shown_reading, CompareDraft, ReadingView, SearchTarget, ShortcutSearch};
 use super::super::paper_ask::{page_excerpt, reader_ask_selection, reader_full_text};
 use super::PaperWorkspace;
 
@@ -18,15 +18,24 @@ impl PaperWorkspace {
     }
 
     fn visible_search(&self) -> Option<Entity<gpui_kit::component::input::InputState>> {
-        if self.reading.is_some() || self.record.is_some() || (self.loading && self.library.papers.is_empty() && self.error.is_none()) {
-            return None;
-        }
-        match self.tab {
-            super::super::model::WorkspaceTab::Library => (!self.import_open && !self.comparing && self.bundle.is_none()).then(|| self.query.clone()),
-            super::super::model::WorkspaceTab::Discover => Some(self.found_query.clone()),
-            super::super::model::WorkspaceTab::Results => Some(self.results.query.clone()),
-            super::super::model::WorkspaceTab::Programs => (self.programs.draft && self.library.papers.len() > 5).then(|| self.programs.paper_query.clone()),
-        }
+        let target = shortcut_search(ShortcutSearch {
+            reading: self.reading.is_some(),
+            saved_record: self.record.is_some(),
+            library_pending: self.loading && self.library.papers.is_empty() && self.error.is_none(),
+            hit_search: self.hit_preview && self.hits.is_some(),
+            import_open: self.import_open,
+            comparing: self.comparing,
+            source_browser: self.bundle.is_some(),
+            tab: self.tab,
+            program_draft: self.programs.draft,
+            paper_count: self.library.papers.len(),
+        })?;
+        Some(match target {
+            SearchTarget::Library => self.query.clone(),
+            SearchTarget::Discover => self.found_query.clone(),
+            SearchTarget::Results => self.results.query.clone(),
+            SearchTarget::ProgramPapers => self.programs.paper_query.clone(),
+        })
     }
 
     pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {

@@ -30,6 +30,47 @@ pub(crate) fn library_search_notice(busy: bool) -> Option<&'static str> {
     busy.then_some("paper.search.loading")
 }
 
+/// The search field Command-K can focus. A paper hides every field except the library search that stays beside an open hit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SearchTarget {
+    Library,
+    Discover,
+    Results,
+    ProgramPapers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ShortcutSearch {
+    pub reading: bool,
+    pub saved_record: bool,
+    pub library_pending: bool,
+    pub hit_search: bool,
+    pub import_open: bool,
+    pub comparing: bool,
+    pub source_browser: bool,
+    pub tab: WorkspaceTab,
+    pub program_draft: bool,
+    pub paper_count: usize,
+}
+
+pub(crate) fn shortcut_search(desk: ShortcutSearch) -> Option<SearchTarget> {
+    if desk.saved_record {
+        return None;
+    }
+    if desk.reading {
+        return (desk.hit_search && !desk.import_open && !desk.comparing && !desk.source_browser).then_some(SearchTarget::Library);
+    }
+    if desk.library_pending {
+        return None;
+    }
+    match desk.tab {
+        WorkspaceTab::Library => (!desk.import_open && !desk.comparing && !desk.source_browser).then_some(SearchTarget::Library),
+        WorkspaceTab::Discover => Some(SearchTarget::Discover),
+        WorkspaceTab::Results => Some(SearchTarget::Results),
+        WorkspaceTab::Programs => (desk.program_draft && desk.paper_count > 5).then_some(SearchTarget::ProgramPapers),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FocusedText {
     pub before: String,
@@ -171,6 +212,78 @@ pub(crate) fn parse_search(bytes: &[u8]) -> Result<SavedSearch, String> {
             .map(|terms| terms.iter().filter_map(|term| term.as_str().filter(|term| !term.is_empty()).map(str::to_string)).take(64).collect())
             .unwrap_or_default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desk() -> ShortcutSearch {
+        ShortcutSearch {
+            reading: false,
+            saved_record: false,
+            library_pending: false,
+            hit_search: false,
+            import_open: false,
+            comparing: false,
+            source_browser: false,
+            tab: WorkspaceTab::Library,
+            program_draft: false,
+            paper_count: 0,
+        }
+    }
+
+    #[test]
+    fn shortcut_search_follows_the_visible_field() {
+        let library = desk();
+        let mut reading = library;
+        reading.reading = true;
+        let mut hit = reading;
+        hit.hit_search = true;
+        let mut pending_hit = hit;
+        pending_hit.library_pending = true;
+        let mut covered = hit;
+        covered.import_open = true;
+        let mut discover = library;
+        discover.tab = WorkspaceTab::Discover;
+        let mut results = library;
+        results.tab = WorkspaceTab::Results;
+        let mut record = results;
+        record.saved_record = true;
+        let mut draft = library;
+        draft.tab = WorkspaceTab::Programs;
+        draft.program_draft = true;
+        draft.paper_count = 6;
+        let mut short_draft = draft;
+        short_draft.paper_count = 5;
+        let mut saved_plan = draft;
+        saved_plan.program_draft = false;
+        let mut pending = library;
+        pending.library_pending = true;
+        let mut compare = library;
+        compare.comparing = true;
+        let mut browser = library;
+        browser.source_browser = true;
+        let cases = [
+            (library, Some(SearchTarget::Library)),
+            (reading, None),
+            (hit, Some(SearchTarget::Library)),
+            (pending_hit, Some(SearchTarget::Library)),
+            (covered, None),
+            (discover, Some(SearchTarget::Discover)),
+            (results, Some(SearchTarget::Results)),
+            (record, None),
+            (draft, Some(SearchTarget::ProgramPapers)),
+            (short_draft, None),
+            (saved_plan, None),
+            (pending, None),
+            (compare, None),
+            (browser, None),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(shortcut_search(input), expected);
+        }
+    }
 }
 
 fn passage_from_value(value: &Value) -> Option<PassageHit> {
