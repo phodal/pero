@@ -127,8 +127,6 @@ impl PaperWorkspace {
         let clear_label = self.t("paper.library.clear").to_string();
         let has_papers = !self.library.papers.is_empty();
         let chrome = Chrome::from_app(cx);
-        let find_more = action_button("paper-find-more", self.t("paper.library.find"), ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(|this, _, _, cx| this.select_tab(WorkspaceTab::Discover, cx)));
         let empty_add = action_button("paper-empty-add", self.t("paper.import.heading"), ActionKind::Primary, chrome, cx)
             .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path()))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -204,7 +202,6 @@ impl PaperWorkspace {
                     chrome,
                 ))
             })
-            .when(has_papers, |el| el.child(find_more))
             .into_any_element()
     }
 

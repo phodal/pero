@@ -426,7 +426,7 @@ impl PaperWorkspace {
         .detach();
     }
 
-    fn choose_pdf(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn choose_pdf(&mut self, cx: &mut Context<Self>) {
         if self.importing {
             return;
         }

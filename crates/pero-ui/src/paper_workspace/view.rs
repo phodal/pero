@@ -53,6 +53,8 @@ mod numeric;
 mod download;
 #[path = "library_list.rs"]
 mod library_list;
+#[path = "library_home.rs"]
+mod library_home;
 #[path = "search_hits.rs"]
 mod search_hits;
 #[path = "saved_text.rs"]
@@ -469,6 +471,7 @@ impl PaperWorkspace {
         self.comparing = false;
         self.close_evidence(cx);
         self.bundle = None; self.values.layout_mark = None;
+        self.preview = None;
         if tab != WorkspaceTab::Library {
             self.leave_import(cx);
             self.interrupt_link();
@@ -642,11 +645,11 @@ impl PaperWorkspace {
                 .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| this.toggle_records(cx))))
             })
         })
-        .child(
+        .when(!(self.tab == WorkspaceTab::Library && self.library_loaded && self.library.papers.is_empty() && !self.import_open && !focused), |el| el.child(
             action_button(
                 "paper-add",
                 self.t(if self.import_open { "paper.import.cancel" } else { "paper.import.open" }),
-                if self.import_open { ActionKind::Ghost } else { ActionKind::Primary },
+                if self.import_open || self.tab == WorkspaceTab::Library { ActionKind::Ghost } else { ActionKind::Primary },
                 chrome,
                 cx,
             )
@@ -667,7 +670,7 @@ impl PaperWorkspace {
                 }
                 cx.notify();
             })),
-        )
+        ))
         .when_some(library_more, |el, more| el.child(more))
         .when(self.selected.len() >= 2 && !focused, |el| {
             el.child(
@@ -745,6 +748,13 @@ impl PaperWorkspace {
             WorkspaceTab::Results => self.results_body(beside, cx),
             WorkspaceTab::Programs => self.programs_body(beside, cx),
         };
+        if self.tab == WorkspaceTab::Library && !self.import_open && !self.comparing && self.bundle.is_none() {
+            return div().flex().flex_col().flex_1().min_h_0().min_w_0().items_center()
+                .bg(Chrome::from_app(cx).palette.bg)
+                .child(self.library_home_nav(cx))
+                .child(div().w_full().max_w(px(1100.)).flex().flex_col().flex_1().min_h_0().min_w_0().child(content))
+                .into_any_element();
+        }
         let nav = self.workspace_nav(beside, cx);
         div()
             .flex()
@@ -761,15 +771,22 @@ impl PaperWorkspace {
     fn library_body(&self, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(screen) = self.library_screen(cx) { return screen; }
         if super::model::library_unavailable(self.library_loaded, self.error.is_some()) { return div().into_any_element(); }
+        if self.library_loaded && self.library.papers.is_empty() && self.hits.is_none() {
+            return self.library_first_import(cx);
+        }
         let rows = paper_rows(&self.library.papers, &self.shelf, self.filter, self.sort);
-        let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref()).or(rows.first());
+        let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref());
         let show_hits = self.hits.is_some(); let hide_papers = super::model::library_search_hides_papers(self.searching, self.search_error.is_some(), show_hits);
+        let resume = if !show_hits && !hide_papers && selected.is_none() {
+            self.library_continue(&rows, cx)
+        } else { None };
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .children(resume)
             .child(self.search_bar(cx))
             .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), library_split, cx) })
             .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
@@ -832,12 +849,21 @@ impl PaperWorkspace {
         let sections = self.inspector_sections(paper, cx);
         let tabs = self.inspector_tabs(cx);
         let chrome = Chrome::from_app(cx);
+        #[cfg(feature = "native-probe")]
+        let probe = Some(self.probe_bounds.probe("library-inspector".into()));
+        #[cfg(not(feature = "native-probe"))]
+        let probe = None::<AnyElement>;
         inspector_page("paper-inspector", chrome)
+            .relative().children(probe)
             .when(library_split, |el| {
                 el.w(px(self.split.library_inspector))
                     .min_w(px(layout_split::LIBRARY_INSPECTOR_MIN))
                     .flex_shrink_0()
             })
+            .child(div().flex().justify_end().child(
+                action_button("paper-library-close-inspector", self.t("paper.home.close_preview"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| { this.preview = None; cx.notify(); })),
+            ))
             .child(header)
             .child(tabs)
             .child(sections)
