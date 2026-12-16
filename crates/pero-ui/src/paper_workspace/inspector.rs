@@ -2,7 +2,7 @@
 //! loads the paper when a preview says text was saved.
 use super::super::abstract_text::{abstract_preview, abstract_source};
 use super::super::model::{
-    content_kind_key, fetched_year, open_link, paper_api_path, parse_paper, parse_pdf, pdf_path, shown_authors, status_key, status_of, CompareDraft, PaperLink,
+    content_kind_key, open_link, paper_api_path, parse_paper, parse_pdf, parse_png, pdf_path, PdfText, shown_authors, status_key, status_of, CompareDraft, PaperLink,
     PaperRecord, PdfNote, ShelfStatus,
 };
 use super::super::paper_ask::{ask_needs_source, ask_uses_pdf, paper_question, question_returns_focus};
@@ -13,19 +13,29 @@ use super::PaperWorkspace;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::Disableable;
+use gpui_kit::component::{Disableable, Icon};
+use pero_chat_ui::assets::UiIcon;
+use std::sync::Arc;
 use pero_theme::{
-    action_button, badge, empty_state, feedback, feedback_actions, list_row, list_surface, outline_badge, segmented_option, segmented_track, ActionKind, Chrome,
-    SPACE_8, SPACE_12, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING,
+    action_button, badge, empty_state, feedback, feedback_actions, list_row, list_surface, ActionKind, Chrome,
+    SPACE_8, SPACE_12, TYPE_BODY, TYPE_HEADING,
 };
 
 pub(super) struct PaperNotes {
     id: String,
     generation: u64,
     notes: Option<Vec<PdfNote>>,
+    pdf_preview: Option<PdfPreview>,
+    page_count: Option<u32>,
     missing: bool,
     error: Option<String>,
     busy: bool,
+}
+
+struct PdfPreview {
+    number: u32,
+    image: Arc<Image>,
+    aspect_ratio: f32,
 }
 
 pub(super) struct PaperAbstract {
@@ -36,6 +46,8 @@ pub(super) struct PaperAbstract {
     error: Option<String>,
     busy: bool,
     expanded: bool,
+    show_source: bool,
+    show_text: bool,
 }
 
 impl PaperWorkspace {
@@ -50,11 +62,8 @@ impl PaperWorkspace {
             paper.id.clone(),
         );
         let compared = self.selected.iter().any(|id| id == &paper.id);
-        let added = self.added_label(&paper.fetched_at);
-        let mut source = self.source_label(&paper.source);
-        if let Some(year) = fetched_year(&paper.fetched_at) {
-            source = format!("{source} · {year}");
-        }
+        let source = self.source_label(&paper.source);
+        let page_count = self.notes.as_ref().filter(|notes| notes.id == paper.id).and_then(|notes| notes.page_count);
         let kind = self.t(content_kind_key(paper.resource_kind.as_deref(), &paper.content_kind)).to_string();
         let can_pdf = paper.pdf_url.is_some() || paper.has_cached_pdf;
         let can_tex = !paper.arxiv_url.is_empty();
@@ -67,42 +76,22 @@ impl PaperWorkspace {
         let tex_label = self.t("paper.files.tex").to_string();
         let cycle_label = self.t("paper.inspector.cycle").to_string();
         let compare_label = self.t(if compared { "paper.compare.remove" } else { "paper.compare.select" }).to_string();
+        let description = page_count.map_or_else(|| {
+            if paper.source == "local-pdf" { source.clone() } else { format!("{source} · {kind}") }
+        }, |count| {
+            let pages = self.t("paper.preview.page_count").replace("{n}", &count.to_string());
+            format!("{source} · {pages}")
+        });
         div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(div().whitespace_normal().text_size(chrome.text(TYPE_HEADING)).child(paper.title.clone()))
-            .child(authors)
-            .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(source))
-            .when(!added.is_empty(), |el| {
-                el.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(added))
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(badge(self.t(status_key(status)), chrome))
-                    .child(outline_badge(kind, chrome)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(chrome.geo(SPACE_8))
+            .flex().flex_col().min_w_0().gap(px(10.))
+            .child(div().flex().items_center().justify_between().gap(px(8.))
+                .child(div().flex().items_center().gap(px(6.)).min_w_0().text_size(px(13.))
+                    .text_color(chrome.palette.text_muted)
+                    .child(Icon::default().path(UiIcon::File.path()).size(px(16.)))
+                    .child(div().whitespace_normal().child(description)))
+                .child(div().flex().items_center().gap(px(4.)).flex_shrink_0()
                     .child(
-                        action_button(
-                            "paper-read",
-                            self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))),
-                    )
-                    .child(
-                        action_button("paper-inspector-more", self.t("paper.inspector.more"), ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
+                        action_button("paper-inspector-more", self.t("paper.inspector.more"), ActionKind::Ghost, chrome, cx).icon(Icon::default().path(UiIcon::Dots.path())).dropdown_menu(move |menu, _, _| {
                             let mut menu = menu;
                             if open_original {
                                 let workspace = workspace.clone();
@@ -141,8 +130,21 @@ impl PaperWorkspace {
                                 let _ = workspace_compare.update(cx, |this, cx| this.toggle_compare(compare_id.clone(), cx));
                             }))
                         }),
-                    ),
-            )
+                    )
+                    .child(action_button("paper-library-close-inspector", self.t("paper.home.close_preview"), ActionKind::Ghost, chrome, cx)
+                        .icon(Icon::default().path(UiIcon::X.path()))
+                        .on_click(cx.listener(|this, _, _, cx| { this.preview = None; cx.notify(); })))))
+            .child(div().whitespace_normal().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child(paper.title.clone()))
+            .child(authors)
+            .child(div().flex().flex_wrap().items_center().gap(px(12.)).mt(px(4.))
+                .child(action_button(
+                    "paper-read",
+                    self.t(if status == ShelfStatus::ToRead { "paper.notes.open" } else { "paper.read.continue" }),
+                    ActionKind::Primary, chrome, cx,
+                ).h(px(36.))
+                 .icon(Icon::default().path(UiIcon::BookOpenText.path()))
+                 .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(read_id.clone(), cx))))
+                .child(badge(self.t(status_key(status)), chrome)))
             .into_any_element()
     }
 
@@ -170,7 +172,7 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).text_color(chrome.palette.text_muted).child(line))
+            .child(div().whitespace_normal().text_size(px(13.)).text_color(chrome.palette.text_muted).child(line))
             .when_some(toggle, |row, button| row.child(button))
             .into_any_element()
     }
@@ -198,7 +200,7 @@ impl PaperWorkspace {
         };
         self.notes_generation += 1;
         let generation = self.notes_generation;
-        self.notes = Some(PaperNotes { id: id.clone(), generation, notes: None, missing: false, error: None, busy: true });
+        self.notes = Some(PaperNotes { id: id.clone(), generation, notes: None, pdf_preview: None, page_count: None, missing: false, error: None, busy: true });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -222,18 +224,40 @@ impl PaperWorkspace {
                         item.error = None;
                         item.busy = false;
                     }
-                    Ok(Some(pdf)) => {
+                    Ok(Some(ref pdf)) => {
+                        item.page_count = u32::try_from(pdf.pages.len()).ok().filter(|&n| n > 0);
                         item.notes = Some(recent_notes(&pdf.notes));
                         item.missing = false;
                         item.error = None;
                         item.busy = false;
                     }
-                    Err(error) => {
-                        item.error = Some(error);
+                    Err(ref error) => {
+                        item.error = Some(error.clone());
                         item.busy = false;
                     }
                 }
                 cx.notify();
+            });
+            // A thumbnail may take longer than the annotation response. Publish notes
+            // first, and only accept the image for the same selected record/generation.
+            let Ok(Some(pdf)) = loaded else { return; };
+            let places = super::reader_session::stored_places();
+            let Some(number) = preview_page(&pdf, &places) else { return; };
+            let Some(path) = super::super::pdf_page::pdf_page_image_path(&pdf.document_id, number) else { return; };
+            let preview = cx.background_executor().spawn(async move {
+                let bytes = crate::native::apps().app_api("paper-agent", "GET", &path, Vec::new()).ok()?;
+                let (width, height) = super::super::pdf_page::png_size(&bytes)?;
+                // Bounded PNG validation before GPUI decoding.
+                if width.saturating_mul(height) > 8_000_000 { return None; }
+                let image = Arc::new(Image::from_bytes(ImageFormat::Png, parse_png(&bytes).ok()?));
+                Some(PdfPreview { number, image, aspect_ratio: width as f32 / height as f32 })
+            }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.preview.as_deref() != Some(id.as_str()) { return; }
+                if let Some(item) = this.notes.as_mut().filter(|item| item.generation == generation && item.id == id) {
+                    item.pdf_preview = preview;
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -258,11 +282,11 @@ impl PaperWorkspace {
         if let Some(content) = paper.content.as_deref() {
             let text = abstract_source(&title, content);
             if !text.is_empty() || !paper.has_saved_text {
-                self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(text), error: None, busy: false, expanded: false });
+                self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(text), error: None, busy: false, expanded: false, show_source: false, show_text: false });
                 return;
             }
         } else if !paper.has_saved_text {
-            self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(String::new()), error: None, busy: false, expanded: false });
+            self.summary = Some(PaperAbstract { id, digest, generation: self.summary_generation, text: Some(String::new()), error: None, busy: false, expanded: false, show_source: false, show_text: false });
             return;
         }
         let Some(path) = paper_api_path(&id) else {
@@ -270,7 +294,7 @@ impl PaperWorkspace {
         };
         self.summary_generation += 1;
         let generation = self.summary_generation;
-        self.summary = Some(PaperAbstract { id: id.clone(), digest, generation, text: None, error: None, busy: true, expanded: false });
+        self.summary = Some(PaperAbstract { id: id.clone(), digest, generation, text: None, error: None, busy: true, expanded: false, show_source: false, show_text: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -473,9 +497,20 @@ impl PaperWorkspace {
         let notes = item.notes.clone().unwrap_or_default();
         let paper_id = paper_id.to_string();
         let body = self.notes_body(&paper_id, busy, error, missing, notes, cx);
-        let actions = self.note_actions(paper_id, cx);
+        let new_note = paper_id.clone();
         let chrome = Chrome::from_app(cx);
-        div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(body).child(actions).into_any_element()
+        div().flex().flex_col().gap(px(10.))
+            .child(div().flex().items_center().justify_between().flex_wrap().gap(px(6.))
+                .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(self.t("paper.preview.reading_notes")))
+                .child(action_button("paper-notes-add", self.t("paper.notes.add"), ActionKind::Ghost, chrome, cx)
+                    .text_color(chrome.palette.accent_text)
+                    .icon(Icon::default().path(UiIcon::Plus.path()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(new_note.clone(), cx)))))
+            .child(body)
+            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx)
+                .self_start().icon(Icon::default().path(UiIcon::Notebook.path()))
+                .on_click(cx.listener(move |this, _, _, cx| { this.records_open = true; this.open_saved_paper(paper_id.clone(), cx); })))
+            .into_any_element()
     }
 
     fn notes_body(&self, paper_id: &str, busy: bool, error: Option<String>, missing: bool, notes: Vec<PdfNote>, cx: &mut Context<Self>) -> AnyElement {
@@ -520,22 +555,18 @@ impl PaperWorkspace {
                 if !added.is_empty() {
                     trailing = format!("{trailing} · {added}");
                 }
-                list_row(("paper-note", index), name, Some(SharedString::from(trailing)), None, false, None, chrome)
-                    .cursor_pointer()
+                div().id(("paper-note", index)).flex().items_center().gap(px(10.)).min_h(px(66.))
+                    .p(px(12.)).border_b_1().border_color(chrome.palette.border.opacity(0.6))
+                    .cursor_pointer().hover(|el| el.bg(chrome.palette.surface_muted))
+                    .child(div().flex().items_center().justify_center().size(px(29.)).rounded(px(5.))
+                        .bg(chrome.palette.accent_soft)
+                        .child(Icon::default().path(UiIcon::Notebook.path()).size(px(16.)).text_color(chrome.palette.accent_text)))
+                    .child(div().flex().flex_1().min_w_0().flex_col().gap(px(4.))
+                        .child(div().whitespace_normal().font_weight(FontWeight::MEDIUM).child(name))
+                        .child(div().text_size(px(12.)).text_color(chrome.palette.text_muted).child(trailing)))
+                    .child(Icon::default().path(UiIcon::ChevronRight.path()).size(px(15.)).text_color(chrome.palette.text_muted))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx)))
             }))
-            .into_any_element()
-    }
-
-    fn note_actions(&self, paper_id: String, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        let record_id = paper_id.clone();
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(chrome.geo(SPACE_8))
-            .child(action_button("paper-notes-record", self.t("paper.notes.record"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| { this.records_open = true; this.open_saved_paper(record_id.clone(), cx); })))
-            .child(action_button("paper-notes-add", self.t("paper.notes.add"), ActionKind::Ghost, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.open_saved_paper(paper_id.clone(), cx))))
             .into_any_element()
     }
 
@@ -579,16 +610,14 @@ impl PaperWorkspace {
         let needs_source = self.library.papers.iter().find(|paper| paper.id == paper_id).is_some_and(|paper| ask_needs_source(paper.has_saved_text, paper.has_cached_pdf, paper.pdf_url.is_some()));
         let chrome = Chrome::from_app(cx);
         let ready = paper_question(paper_id, false, &self.ask_input.read(cx).value()).is_some();
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .child(Input::new(&self.ask_input))
-            .child(
-                action_button("paper-inspector-ask", self.t("paper.ask"), ActionKind::Primary, chrome, cx)
+        div().flex().flex_col().gap(chrome.geo(SPACE_8))
+            .child(div().flex().items_center().gap(px(6.)).min_w_0()
+                .child(div().flex_1().min_w_0().child(Input::new(&self.ask_input)
+                    .prefix(Icon::default().path(UiIcon::MessageCircle.path()))))
+                .child(action_button("paper-inspector-ask", self.t("paper.ask"), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(UiIcon::ArrowUp.path()))
                     .disabled(!ready)
-                    .on_click(cx.listener(|this, _, _, cx| this.ask_paper(cx))),
-            )
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_paper(cx)))))
             .when(needs_source, |row| row.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.ask.needs_source"))))
             .into_any_element()
     }
@@ -601,35 +630,124 @@ impl PaperWorkspace {
 
     pub(super) fn inspector_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        segmented_track(chrome)
+        div().flex().flex_wrap().items_center().gap(px(10.))
+            .border_b_1().border_color(chrome.palette.border)
             .children(InspectorPane::ALL.into_iter().enumerate().map(|(index, pane)| {
-                segmented_option(("paper-inspector-tab", index), self.t(pane.key()), self.inspector_pane == pane, chrome, cx)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.inspector_pane = pane;
-                        cx.notify();
-                    }))
+                let selected = self.inspector_pane == pane;
+                div().flex().items_center().h(px(40.)).border_b(px(2.))
+                    .border_color(if selected { chrome.palette.accent_text } else { hsla(0., 0., 0., 0.) })
+                    .child(action_button(("paper-inspector-tab", index), self.t(pane.key()), ActionKind::Ghost, chrome, cx)
+                        .text_color(if selected { chrome.palette.accent_text } else { chrome.palette.text_muted })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.inspector_pane = pane;
+                            cx.notify();
+                        })))
             }))
+            .into_any_element()
+    }
+
+    fn preview_overview(&self, paper: &PaperRecord, cx: &mut Context<Self>) -> AnyElement {
+        let notes = self.notes.as_ref().filter(|notes| notes.id == paper.id);
+        let preview = notes.and_then(|notes| notes.pdf_preview.as_ref());
+        let show_snapshot = preview.is_none() && paper.source != "local-pdf" && paper.has_saved_text;
+        let summary = self.summary.as_ref().filter(|summary| summary.id == paper.id);
+        let show_source = summary.is_some_and(|item| item.show_source);
+        let show_text = summary.is_some_and(|item| item.show_text);
+        let facts = show_source.then(|| self.source_facts(paper, cx));
+        let extracted = (show_text && !show_snapshot).then(|| self.abstract_panel(&paper.id, cx));
+        let fallback = show_snapshot.then(|| self.abstract_panel(&paper.id, cx));
+        let ask = self.ask_panel(&paper.id, cx);
+        let chrome = Chrome::from_app(cx);
+        let image = preview.map(|preview| {
+            let page = self.t("paper.home.page").replace("{n}", &preview.number.to_string());
+            div().relative().h(px(256.)).min_w_0().overflow_hidden()
+                .rounded(px(8.)).border_1().border_color(chrome.palette.border)
+                .bg(chrome.palette.surface_muted).px(px(16.)).pt(px(12.))
+                .child(div().w_full().rounded(px(4.)).overflow_hidden()
+                    .border_1().border_color(chrome.palette.border)
+                    .child(img(preview.image.clone()).w_full().aspect_ratio(preview.aspect_ratio)
+                        .object_fit(ObjectFit::Contain)))
+                .child(div().absolute().top(px(12.)).right(px(12.)).rounded(px(5.))
+                    .bg(chrome.palette.surface).px(px(7.)).py(px(4.))
+                    .text_size(px(12.)).text_color(chrome.palette.text_muted).child(page))
+                .into_any_element()
+        });
+        let source_id = paper.id.clone();
+        let text_id = paper.id.clone();
+        let added = self.added_label(&paper.fetched_at);
+        div().flex().flex_col().gap(px(10.)).min_w_0()
+            .children(image)
+            .children(fallback)
+            .when_some(summary, |el, _| {
+                el.child(div().flex().flex_wrap().items_center().gap(px(8.))
+                    .child(action_button("paper-preview-source", self.t("paper.preview.source"), ActionKind::Ghost, chrome, cx)
+                        .icon(Icon::default().path(if show_source { UiIcon::ChevronDown } else { UiIcon::ChevronRight }.path()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(item) = this.summary.as_mut().filter(|item| item.id == source_id) { item.show_source = !item.show_source; cx.notify(); }
+                        })))
+                    .when(!show_snapshot && paper.has_saved_text, |row| row.child(
+                        action_button("paper-preview-text", self.t("paper.preview.extracted"), ActionKind::Ghost, chrome, cx)
+                            .icon(Icon::default().path(if show_text { UiIcon::ChevronDown } else { UiIcon::ChevronRight }.path()))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(item) = this.summary.as_mut().filter(|item| item.id == text_id) { item.show_text = !item.show_text; cx.notify(); }
+                            }))
+                    )))
+            })
+            .when_some(facts, |el, facts| el.child(list_surface(chrome).p(px(10.))
+                .when(!added.is_empty(), |el| el.child(div().text_size(px(12.)).text_color(chrome.palette.text_muted).child(added)))
+                .child(facts)))
+            .children(extracted)
+            .child(ask)
             .into_any_element()
     }
 
     pub(super) fn inspector_sections(&self, paper: &super::super::model::PaperRecord, cx: &mut Context<Self>) -> AnyElement {
         let id = paper.id.as_str();
         match self.inspector_pane {
-            InspectorPane::Overview => {
-                let facts = self.source_facts(paper, cx);
-                let abstract_text = self.abstract_panel(id, cx);
-                let ask = self.ask_panel(id, cx);
-                let chrome = Chrome::from_app(cx);
-                div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(facts).child(abstract_text).child(ask).into_any_element()
-            }
+            InspectorPane::Overview => self.preview_overview(paper, cx),
             InspectorPane::Notes => {
                 let notes = self.notes_panel(id, cx);
                 let files = self.file_panel(paper, cx);
                 let chrome = Chrome::from_app(cx);
-                div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(notes).child(files).into_any_element()
+                div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(notes).child(files).child(self.ask_panel(id, cx)).into_any_element()
             }
             InspectorPane::Related => self.related_panel(id, cx),
             InspectorPane::Workspace => self.workspace_panel(id, status_of(&self.shelf, id), cx),
         }
+    }
+}
+
+
+// A remembered page is only valid for the same cached document and exact digest.
+// Never fetch the remote paper, nor invent a page for an empty local document.
+fn preview_page(pdf: &PdfText, places: &[u8]) -> Option<u32> {
+    let count = u32::try_from(pdf.pages.len()).ok()?;
+    let pin = super::super::reader_place::recall_place(places, &pdf.document_id, &pdf.file_digest, count);
+    pin.map(|place| place.page)
+        .filter(|number| pdf.pages.iter().any(|page| page.number == *number))
+        .or_else(|| pdf.pages.first().map(|page| page.number))
+}
+
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use super::super::super::{model::PdfPageText, reader_place::remember_places};
+
+    #[test]
+    fn snapshot_uses_only_a_page_from_the_matching_document_version() {
+        let mut document = PdfText {
+            id: "a".repeat(64), document_id: "a".repeat(64), file_digest: "b".repeat(64),
+            source_url: String::new(), original_url: String::new(),
+            pages: (1..=3).map(|number| PdfPageText { number, text: String::new() }).collect(),
+            notes: Vec::new(),
+        };
+        let places = remember_places(&[], &document.document_id, &document.file_digest, 2, 100, false, 3, None, 0, None, None, Some(&"c".repeat(64))).unwrap();
+        assert_eq!(preview_page(&document, &[]), Some(1));
+        assert_eq!(preview_page(&document, &places), Some(2));
+        document.file_digest = "d".repeat(64);
+        assert_eq!(preview_page(&document, &places), Some(1));
+        document.pages.clear();
+        assert_eq!(preview_page(&document, &places), None);
     }
 }

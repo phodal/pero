@@ -1,9 +1,10 @@
 //! Add a paper: public search, a local PDF, or a saved text snapshot.
 use super::super::model::{accept_pdf, focus_discover_search, import_request, literature_first_search, literature_request, opened_add_papers_field, parse_literature, parse_paper, pdf_import_path, thumbnail_ids, AddPapersField, AddPapersForm, PDF_IMPORT_LIMIT, WorkspaceTab};
 use super::PaperWorkspace;
+use pero_chat_ui::assets::UiIcon;
 use gpui_kit::{component::{input::{Input, Textarea}, *}, prelude::*, PathPromptOptions, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, feedback, search_field, segmented_option,
+    ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, feedback, search_field, segmented_option,
     segmented_track,
 };
 
@@ -19,46 +20,40 @@ impl PaperWorkspace {
     pub(super) fn import_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let modes = [
-            (ImportMode::Find, "paper.import.find"),
-            (ImportMode::Pdf, "paper.import.pdf"),
-            (ImportMode::Snapshot, "paper.import.snapshot"),
-            (ImportMode::Link, "paper.import.link"),
+            (ImportMode::Find, "paper.import.find", UiIcon::Search),
+            (ImportMode::Pdf, "paper.import.pdf", UiIcon::File),
+            (ImportMode::Snapshot, "paper.import.snapshot", UiIcon::LayoutList),
+            (ImportMode::Link, "paper.import.link", UiIcon::ExternalLink),
         ];
-        let switch = div().flex_shrink_0().px(chrome.geo(SPACE_16)).child(segmented_track(chrome).children(
-            modes.into_iter().enumerate().map(|(index, (mode, key))| {
-                segmented_option(("paper-import-mode", index), self.t(key), self.import_mode == mode, chrome, cx).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.import_mode = mode;
-                        this.import_error = None;
-                        if mode == ImportMode::Link {
-                            this.load_saved_links(cx);
-                        }
-                        cx.notify();
-                    },
-                ))
-            }),
-        ));
-        div()
-            .id("paper-import")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px(chrome.geo(SPACE_16))
-                    .pt(chrome.geo(SPACE_12))
-                    .text_size(chrome.text(TYPE_HEADING))
-                    .child(self.t("paper.import.heading")),
-            )
-            .child(switch)
-            .child(match self.import_mode {
-                ImportMode::Find => self.find_import(cx),
-                ImportMode::Pdf => self.pdf_import(cx),
-                ImportMode::Snapshot => self.snapshot_import(cx),
-                ImportMode::Link => self.link_import(cx),
-            })
+        let switch = div().flex_shrink_0().p(px(10.)).bg(chrome.palette.surface_muted)
+            .border_b_1().border_color(chrome.palette.border)
+            .child(segmented_track(chrome).flex_wrap().children(
+                modes.into_iter().enumerate().map(|(index, (mode, key, icon))| {
+                    segmented_option(("paper-import-mode", index), self.t(key), self.import_mode == mode, chrome, cx)
+                        .icon(Icon::default().path(icon.path()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.import_mode = mode;
+                            this.import_error = None;
+                            this.import_focus_pending = true;
+                            if mode == ImportMode::Link { this.load_saved_links(cx); }
+                            cx.notify();
+                        }))
+                }),
+            ));
+        let close = action_button("paper-import-back", self.t("paper.library"), ActionKind::Ghost, chrome, cx)
+            .h(px(35.)).border_color(chrome.palette.border).icon(Icon::default().path(UiIcon::ArrowLeft.path()))
+            .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))).into_any_element();
+        div().id("paper-import").flex().flex_col().flex_1().min_h_0().min_w_0()
+            .child(super::paper_chrome::paper_page_header("paper-import-heading", self.t("paper.home.import"), [close], chrome))
+            .child(div().min_h_0().min_w_0().flex_1().flex().flex_col().overflow_hidden()
+                .rounded(px(12.)).border_1().border_color(chrome.palette.border).bg(chrome.palette.surface)
+                .child(switch)
+                .child(match self.import_mode {
+                    ImportMode::Find => self.find_import(cx),
+                    ImportMode::Pdf => self.pdf_import(cx),
+                    ImportMode::Snapshot => self.snapshot_import(cx),
+                    ImportMode::Link => self.link_import(cx),
+                }))
             .into_any_element()
     }
 

@@ -4,6 +4,7 @@ use super::super::model::{
     asset_size, committed_bundle_id, link_error_action, parse_import_draft, parse_saved_inspections, repeated_pdf_url, research_commit_request, research_draft_request, research_inspect_request, research_refresh_request, research_url_locked, selected_asset_bytes, source_needs_version, ImportChoices, ImportDraftView, ImportResource, ImportStatus, LinkErrorAction, SavedInspection,
 };
 use super::PaperWorkspace;
+use pero_chat_ui::assets::UiIcon;
 use gpui_kit::{component::{input::{Input, InputState}, *}, prelude::*, SharedString, *};
 use pero_theme::{
     ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, search_field,
@@ -82,15 +83,24 @@ impl PaperWorkspace {
         let draft = self.link.draft.clone();
         let error = self.link.error.clone();
         let open = draft.is_some() || error.is_some();
+        let bar = self.link_bar(&url, draft.is_some(), cx);
+        let reset = open.then(|| self.link_reset(cx));
+        let chrome = Chrome::from_app(cx);
         div()
             .id("paper-import-link")
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .child(self.link_bar(&url, draft.is_some(), cx))
-            .when(open, |el| el.child(self.link_reset(cx)))
+            .overflow_y_scroll().p(px(24.)).gap(px(12.))
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(13.)).child(self.t("paper.import.url_label")))
+            .child(div().flex().items_center().flex_wrap().gap(px(8.))
+                .child(bar).children(reset))
+            .when(draft.is_none(), |el| el.child(div().rounded(px(8.)).border_1().border_color(chrome.palette.border)
+                .bg(chrome.palette.surface_muted).p(px(13.)).flex().items_center().gap(px(7.))
+                .text_size(px(13.)).text_color(chrome.palette.text_muted)
+                .child(Icon::default().path(UiIcon::Shield.path()).size(px(17.)))
+                .child(div().whitespace_normal().child(self.t("paper.import.link_scope")))))
             .when_some(error, |el, error| el.child(self.link_error(error, cx)))
             .when_some(self.link.list_error.clone(), |el, error| el.child(self.link_list_error(error, cx)))
             .when_some(draft, |el, draft| el.child(self.link_draft(draft, cx)))
@@ -105,11 +115,11 @@ impl PaperWorkspace {
         div()
             .flex()
             .items_center()
-            .gap(chrome.geo(SPACE_8))
-            .px(chrome.geo(SPACE_16))
-            .pt(chrome.geo(SPACE_12))
-            .child(div().flex_1().min_w_0().child(search_field(Input::new(&self.link.url).readonly(research_url_locked(drafted, busy, saving)), chrome).w_full()))
-            .child(
+            .gap(px(8.)).flex_1().min_w(px(230.))
+            .child(div().flex_1().min_w_0().child(search_field(Input::new(&self.link.url)
+                .prefix(Icon::default().path(UiIcon::ExternalLink.path()))
+                .readonly(research_url_locked(drafted, busy, saving)), chrome).w_full()))
+            .when(!drafted, |el| el.child(
                 action_button(
                     "paper-link-inspect",
                     self.t(if busy { "paper.import.link_inspecting" } else { "paper.import.link_inspect" }),
@@ -117,16 +127,17 @@ impl PaperWorkspace {
                     chrome,
                     cx,
                 )
-                .disabled(busy || saving || url.trim().is_empty() || drafted)
+                .disabled(busy || saving || url.trim().is_empty())
                 .on_click(cx.listener(|this, _, window, cx| this.inspect_link_from(window, cx))),
-            )
+            ))
             .into_any_element()
     }
 
     fn link_reset(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
-        div().px(chrome.geo(SPACE_16)).child(
+        div().child(
             action_button("paper-link-new", self.t("paper.import.link_new"), ActionKind::Ghost, chrome, cx)
+                .border_color(chrome.palette.border)
                 .disabled(self.link.saving)
                 .self_start()
                 .on_click(cx.listener(|this, _, window, cx| this.reset_link(window, cx))),
@@ -227,7 +238,10 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_8))
-            .child(list_row("paper-link-review", self.t("paper.import.link_review"), count.map(Into::into), None, false, None, chrome))
+            .child(div().flex().items_center().justify_between().mt(px(8.)).min_h(px(30.)).gap(px(8.))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t("paper.import.link_review")))
+                .when_some(count, |el, count| el.child(div().text_size(px(12.))
+                    .text_color(chrome.palette.text_muted).child(count))))
             .children(draft.warnings.iter().enumerate().map(|(index, warning)| {
                 feedback(("paper-link-warning", index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
             }))
@@ -251,6 +265,11 @@ impl PaperWorkspace {
                         })),
                 )
             })
+            .child(div().flex().flex_wrap().justify_end().items_center().gap(px(8.)).mt(px(4.))
+                .child(action_button("paper-link-again", self.t("paper.import.link_again"), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(UiIcon::Refresh.path()))
+                    .disabled(saving || self.link.busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.refresh_link(cx))))
             .child(
                 action_button(
                     "paper-link-save",
@@ -268,14 +287,9 @@ impl PaperWorkspace {
                     cx,
                 )
                 .disabled(saving || self.link.busy || self.link.choices.selected.is_empty() || grants && !self.link.choices.confirmed)
-                .self_start()
+                .h(px(36.)).icon(Icon::default().path(UiIcon::Check.path()))
                 .on_click(cx.listener(|this, _, _, cx| this.save_link(cx))),
             )
-            .child(
-                action_button("paper-link-again", self.t("paper.import.link_again"), ActionKind::Ghost, chrome, cx)
-                    .disabled(saving || self.link.busy)
-                    .self_start()
-                    .on_click(cx.listener(|this, _, _, cx| this.refresh_link(cx))),
             )
             .into_any_element()
     }
@@ -543,7 +557,7 @@ impl PaperWorkspace {
         div()
             .flex()
             .flex_col()
-            .gap(chrome.geo(SPACE_8))
+            .min_w_0().p(px(10.)).gap(px(6.)).border_b_1().border_color(chrome.palette.border)
             .child(list_row(("paper-link-resource", index), primary.title.clone(), Some(caption.into()), None, selected, None, chrome).cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.toggle_link_group(ids.clone(), cx))))
             .children(group.member_ids.iter().filter(|id| *id != &group.primary_id).filter_map(|id| resources.iter().find(|resource| &resource.id == id)).map(|resource| {
                 let mut label = if resource.kind_key.is_empty() { resource.kind.clone() } else { self.t(resource.kind_key).to_string() };
@@ -551,7 +565,7 @@ impl PaperWorkspace {
                     label.push_str(" · ");
                     label.push_str(&resource.title);
                 }
-                div().text_color(chrome.palette.text_muted).child(label)
+                div().text_size(px(12.)).text_color(chrome.palette.text_muted).whitespace_normal().child(label)
             }))
             .children(resources.iter().filter(|resource| group.member_ids.iter().any(|id| id == &resource.id) && resource.kind == "pdf_candidate").map(|resource| {
                 let pdf_id = resource.id.clone();

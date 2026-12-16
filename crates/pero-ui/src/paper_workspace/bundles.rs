@@ -4,9 +4,10 @@ use super::super::model::{asset_download_targets, bundle_path, open_link, parse_
 mod pdf_receipt;
 #[path = "source_receipt.rs"]
 mod source_receipt;
-use super::PaperWorkspace;
+use super::{PaperWorkspace, import::ImportMode};
+use pero_chat_ui::assets::UiIcon;
 use gpui_kit::{component::{Disableable, Icon}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, feedback, feedback_actions, list_row};
+use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, TYPE_CAPTION, action_button, empty_state, feedback, feedback_actions, list_row};
 
 #[derive(Clone)]
 pub(super) struct OpenBundle {
@@ -46,6 +47,8 @@ pub(super) struct OpenBundle {
     pdf_facts: Option<String>,
     source_facts: Option<String>,
     pub(super) asset_facts: Option<String>,
+    files_expanded: Option<bool>,
+    evidence_expanded: bool,
 }
 
 impl PaperWorkspace {
@@ -72,35 +75,21 @@ impl PaperWorkspace {
     }
 
     pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = rows.iter().find(|row| Some(row.paper.id.as_str()) == selected);
-        let inspector = chosen
-            .filter(|_| library_split || self.preview.is_some())
-            .map(|row| self.inspector(row.paper, row.status, library_split, cx));
+        let chosen = self.preview.as_deref().and_then(|id| rows.iter().find(|row| row.paper.id == id));
+        let inspector = chosen.map(|row| self.inspector(row.paper, row.status, library_split, cx));
+        if !library_split {
+            // A stacked split leaves both scrolling panes unreadable on a small window.
+            // The existing Close preview action returns to the catalog.
+            return inspector.unwrap_or_else(|| self.paper_list(rows, selected, false, cx));
+        }
         div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .when(library_split, |el| el.flex_row())
-                    .when(!library_split, |el| el.flex_col())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .when(library_split, |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
-                            .child(self.paper_list(rows, selected, !library_split || selected.is_some(), cx)),
-                    )
-                    .when(library_split && inspector.is_some(), |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx)))
-                    .children(inspector),
-            )
+            .flex().flex_1().min_h_0().min_w_0().items_stretch()
+            .child(div().flex_1().min_w_0().min_h_0()
+                .when(inspector.is_some(), |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
+                .child(self.paper_list(rows, selected, inspector.is_some(), cx)))
+            .when(inspector.is_some(), |el| el.child(div().mx(px(12.)).flex_shrink_0()
+                .child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx))))
+            .children(inspector)
             .into_any_element()
     }
 
@@ -122,7 +111,7 @@ impl PaperWorkspace {
         self.comparing = false;
         self.leave_import(cx);
         self.interrupt_link();
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None, files_expanded: None, evidence_expanded: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -185,43 +174,75 @@ impl PaperWorkspace {
     }
 
     fn bundle_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        let resources = self.bundle.as_ref().and_then(|open| open.detail.clone()).map(|detail| self.bundle_resources(&detail, cx));
-        let downloads = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.pdf_downloads(cx));
-        let sources = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.source_downloads(cx));
-        let files = self.bundle.as_ref().filter(|open| open.open_files.is_some()).map(|_| self.source_files(cx));
-        let assets = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.asset_downloads(cx));
+        let Some(open) = self.bundle.as_ref() else { return div().into_any_element(); };
+        let resources = open.detail.as_ref().map(|detail| self.bundle_resources(detail, cx));
+        let disclosures = open.detail.as_ref().map(|detail| self.bundle_disclosures(open, detail, cx));
         let chrome = Chrome::from_app(cx);
-        let open = self.bundle.as_ref();
-        div()
-            .id("paper-bundle")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_16))
-            .py(chrome.geo(SPACE_12))
-            .gap(chrome.geo(SPACE_8))
-            .when_some(open.and_then(|open| open.error.clone()), |el, error| {
-                el.child(
-                    feedback("paper-bundle-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
-                        [action_button("paper-bundle-retry", self.t("paper.retry"), pero_theme::ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
-                            let Some(id) = this.bundle.as_ref().map(|open| open.id.clone()) else {
-                                return;
-                            };
-                            this.open_bundle(id, cx);
-                        })).into_any_element()],
-                        chrome,
-                    )),
-                )
-            })
-            .when(open.is_some_and(|open| open.detail.is_none() && open.error.is_none()), |el| el.child(self.t("paper.loading")))
-            .when_some(resources, |el, resources| el.child(resources))
-            .when_some(downloads, |el, downloads| el.child(downloads))
-            .when_some(sources, |el, sources| el.child(sources))
-            .when_some(files, |el, files| el.child(files))
-            .when_some(assets, |el, assets| el.child(assets))
-            .when(open.is_some_and(|open| open.detail.is_some()), |el| el.child(self.source_report_panel(cx)))
+        let import = action_button("paper-collection-import", self.t("paper.home.import"), ActionKind::Ghost, chrome, cx)
+            .h(px(35.)).border_color(chrome.palette.border)
+            .icon(Icon::default().path(UiIcon::Plus.path()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.bundle = None;
+                this.enter_import(cx);
+                this.import_mode = ImportMode::Find;
+                this.import_error = None;
+                cx.notify();
+            })).into_any_element();
+        let title = open.detail.as_ref().map(|detail| detail.title.clone())
+            .or_else(|| self.library.bundles.iter().find(|bundle| bundle.id == open.id).map(|bundle| bundle.title.clone()));
+        div().id("paper-bundle").flex().flex_col().flex_1().min_h_0().min_w_0()
+            .child(super::paper_chrome::paper_page_header("paper-bundle-heading", self.t("paper.nav.collections"), [import], chrome))
+            .child(div().id("paper-bundle-scroll").flex_1().flex().flex_col().min_h_0().min_w_0().overflow_y_scroll()
+                .child(div().flex().flex_col().min_w_0().flex_shrink_0().rounded(px(12.)).border_1()
+                    .border_color(chrome.palette.border).bg(chrome.palette.surface).p(px(24.)).gap(px(13.))
+                    .child(div().flex().items_center().gap(px(7.)).text_color(chrome.palette.text_muted).text_size(px(13.))
+                        .child(Icon::default().path(UiIcon::Folder.path()).size(px(16.)))
+                        .child(self.t("paper.bundle.title")))
+                    .when_some(title, |el, title| el.child(div().text_size(px(22.)).whitespace_normal()
+                        .font_weight(FontWeight::SEMIBOLD).child(title)))
+                    .when_some(open.error.clone(), |el, error| el.child(
+                        feedback("paper-bundle-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
+                            [action_button("paper-bundle-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
+                                let Some(id) = this.bundle.as_ref().map(|open| open.id.clone()) else { return; };
+                                this.open_bundle(id, cx);
+                            })).into_any_element()],
+                            chrome,
+                        ))
+                    ))
+                    .when(open.detail.is_none() && open.error.is_none(), |el| el.child(self.t("paper.loading")))
+                    .children(resources)
+                    .children(disclosures)))
+            .into_any_element()
+    }
+
+    fn bundle_disclosures(&self, open: &OpenBundle, detail: &BundleDetail, cx: &mut Context<Self>) -> AnyElement {
+        let file_jobs = !detail.pdf_download_ids.is_empty() || !detail.source_download_ids.is_empty() || !detail.download_ids.is_empty();
+        let forced_open = open.open_files.is_some() || open.downloads_error.is_some() || open.sources_error.is_some() || open.assets_error.is_some();
+        let files_open = forced_open || open.files_expanded.unwrap_or(file_jobs);
+        let evidence_open = open.evidence_expanded;
+        let downloads = files_open.then(|| [
+            Some(self.pdf_downloads(cx)), Some(self.source_downloads(cx)),
+            open.open_files.as_ref().map(|_| self.source_files(cx)), Some(self.asset_downloads(cx)),
+        ]);
+        let evidence = evidence_open.then(|| self.source_report_panel(cx));
+        let chrome = Chrome::from_app(cx);
+        let files_label = if file_jobs { self.t("paper.bundle.files") } else { self.t("paper.bundle.files_unrequested") };
+        div().flex().flex_col().min_w_0()
+            .child(action_button("paper-bundle-files-disclosure", files_label, ActionKind::Ghost, chrome, cx)
+                .self_start().disabled(forced_open).icon(Icon::default().path(if files_open { UiIcon::ChevronDown } else { UiIcon::ChevronRight }.path()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(open) = this.bundle.as_mut() {
+                        open.files_expanded = Some(!files_open);
+                        cx.notify();
+                    }
+                })))
+            .children(downloads.into_iter().flatten().flatten())
+            .child(action_button("paper-bundle-evidence-disclosure", self.t("paper.source_report.title"), ActionKind::Ghost, chrome, cx)
+                .self_start().icon(Icon::default().path(if evidence_open { UiIcon::ChevronDown } else { UiIcon::ChevronRight }.path()))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(open) = this.bundle.as_mut() { open.evidence_expanded = !open.evidence_expanded; cx.notify(); }
+                })))
+            .children(evidence)
             .into_any_element()
     }
 
@@ -240,12 +261,20 @@ impl PaperWorkspace {
             .gap(chrome.geo(SPACE_8))
             .when(!detail.seed_url.is_empty(), |el| {
                 let url = detail.seed_url.clone();
-                el.child(list_row("paper-bundle-seed", self.t("paper.source.url"), Some(SharedString::from(url.clone())), None, false, None, chrome).when(open_link(&url), |row| {
-                    row.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
-                }))
+                el.child(div().rounded(px(8.)).border_1().border_color(chrome.palette.border)
+                    .bg(chrome.palette.surface_muted).child(list_row("paper-bundle-seed", self.t("paper.source.url"),
+                        Some(SharedString::from(url.clone())), None, false, Some(Icon::default().path(UiIcon::ExternalLink.path()).size(px(15.)).into_any_element()), chrome)
+                        .when(open_link(&url), |row| row.cursor_pointer()
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() }))))))
             })
             .when(detail.resources.is_empty(), |el| el.child(empty_state(self.t("paper.bundle.empty"), None, chrome)))
-            .when(!rows.is_empty(), |el| el.child(div().flex().flex_col().children(rows)))
+            .when(!rows.is_empty(), |el| {
+                let count = self.t("paper.bundle.count").replace("{n}", &rows.len().to_string());
+                el.child(div().flex().justify_between().items_center().min_h(px(24.)).mt(px(8.))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t("paper.bundle.references")))
+                        .child(div().text_size(px(12.)).text_color(chrome.palette.text_muted).child(count)))
+                    .child(pero_theme::list_surface(chrome).children(rows))
+            })
             .into_any_element()
     }
 
@@ -274,7 +303,7 @@ impl PaperWorkspace {
                 row.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: opened.clone() })))
             });
         div()
-            .py(chrome.geo(SPACE_12))
+            .px(px(12.)).py(chrome.geo(SPACE_12))
             .border_b(px(0.5))
             .border_color(chrome.palette.border)
             .child(
