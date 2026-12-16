@@ -490,9 +490,6 @@ impl UiIcon {
 pub struct UiAssets;
 impl AssetSource for UiAssets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
-        if path == "brand/openpero.svg" {
-            return Ok(Some(Cow::Borrowed(include_bytes!("../../../resources/brand/logo.svg"))));
-        }
         if let Some(svg) = crate::icon_theme::load(path) {
             return Ok(Some(Cow::Owned(svg)));
         }

@@ -106,41 +106,8 @@ impl Workbench {
     }
 
     pub(crate) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
-        #[cfg(all(feature = "native", not(target_family = "wasm")))]
-        if self.paper_home_active(cx) {
-            self.paper_home_workbench = !self.paper_home_workbench;
-            cx.notify();
-            return;
-        }
         self.sidebar_collapsed = !self.sidebar_collapsed;
         cx.notify();
-    }
-
-    fn paper_home_window_controls(
-        &self, dragging: &Entity<bool>, window: &Window, cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let chrome = pero_theme::Chrome::from_app(cx);
-        let show = self.t("sidebar.show");
-        let workspace = std::path::Path::new(&self.workspace)
-            .file_name().and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned);
-        div().absolute().top_0().left_0().right_0().h(px(51.))
-            .child(div().absolute().top(px(8.)).left(px(sidebar::traffic_inset(window) + 4.))
-                .child(Button::new("paper-home-workbench").ghost().h(px(35.))
-                    .child(div().flex().items_center().gap(px(7.))
-                        .child(img("brand/openpero.svg").size(px(22.)))
-                        .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("Paper")))
-                    .accessibility_label(show).tooltip(show).on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))))
-            .when_some(workspace, |el, name| el.child(
-                div().absolute().top(px(8.)).right(px(14.)).max_w(px(180.))
-                    .child(pero_theme::action_button("paper-home-workspace", name, pero_theme::ActionKind::Ghost, chrome, cx)
-                        .icon(gpui_kit::component::Icon::default().path(pero_chat_ui::assets::UiIcon::Folder.path()))
-                        .text_size(px(13.)).text_color(chrome.palette.text_muted)
-                        .child(pero_chat_ui::assets::UiIcon::ChevronsUpDown.element().size(px(12.)))
-                        .tooltip(show).on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))))))
-            .child(sidebar::window_drag(div().id("paper-home-window-drag").absolute().top_0().left(px(185.)).w(px(76.)).h_full(), dragging, window))
-            .into_any_element()
     }
 
     pub(crate) fn sidebar_resize(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -436,17 +403,6 @@ impl Render for Workbench {
             layout.chat_width = WorkspaceLayout::dock_width(width - layout.sidebar_width, layout.narrow, &self.preferences.layout);
             layout.content_visible = !layout.narrow;
         }
-        // Paper paints its own single-band navigation on the Library landing.
-        // Keep manually opened chat, split panes and the rest of the shell unchanged.
-        #[cfg(all(feature = "native", not(target_family = "wasm")))]
-        let paper_home_focus = !self.paper_home_workbench && !expanded_mcp && slot.is_none()
-            && self.paper_home_active(cx)
-            && matches!(layout.chat, ChatPlacement::Hidden | ChatPlacement::Minimized);
-        #[cfg(not(all(feature = "native", not(target_family = "wasm"))))]
-        let paper_home_focus = false;
-        if paper_home_focus {
-            layout.chat = ChatPlacement::Hidden;
-        }
         let floating = layout.chat == ChatPlacement::Overlay;
         let compact = floating && layout.dock.composer_only();
         self.chat.update(cx, |chat, cx| if (chat.compact, chat.floating) != (compact, floating) {
@@ -462,9 +418,6 @@ impl Render for Workbench {
         }
         if self.sidebar_collapsed {
             layout = layout.hide_sidebar(width, &self.preferences.layout);
-        }
-        if paper_home_focus {
-            layout.sidebar_width = 0.;
         }
         if self.project_agent_active() && width - layout.sidebar_width < crate::project_agent::PROJECT_SPLIT_MIN {
             layout.narrow = true;
@@ -504,7 +457,7 @@ impl Render for Workbench {
         #[cfg(not(target_family="wasm"))]
         self.sync_inline_mcp(cx);
         let sidebar_width = layout.sidebar_width;
-        let sessions = (!paper_home_focus && self.sessions_available())
+        let sessions = self.sessions_available()
             .then(|| self.preferences.layout.visible_sessions_width(width - sidebar_width))
             .flatten()
             .map(|width| self.sessions_panel(width, window, cx).into_any_element());
@@ -515,7 +468,7 @@ impl Render for Workbench {
         let resources_width = self.claimed_resources_width(width, cx);
         // An open sidebar already frames the page. The rounded cutout is only
         // for the collapsed rail, where the page meets the window chrome.
-        let content_rounded = self.sidebar_collapsed && !paper_home_focus;
+        let content_rounded = self.sidebar_collapsed;
         let dock_span = if dock {
             (chat_width - resources_width).max(0.)
         } else {
@@ -808,7 +761,7 @@ impl Render for Workbench {
                     .w_full()
                     .flex()
                     .bg(p.accent_soft)
-                    .when(!paper_home_focus, |el| el.child(self.sidebar_column(&dragging, window, cx)))
+                    .child(self.sidebar_column(&dragging, window, cx))
                     .child(
                         div()
                             .flex_1()
@@ -838,7 +791,7 @@ impl Render for Workbench {
                                                     .h_full()
                                                     .flex()
                                                     .flex_col()
-                                                    .when(!paper_home_focus, |el| el.child(self.main_titleband(&dragging, window, cx)))
+                                                    .child(self.main_titleband(&dragging, window, cx))
                                                     .child(
                                                         div()
                                                             .flex_1()
@@ -1001,7 +954,6 @@ impl Render for Workbench {
                                 )
                     )
             )
-            .when(paper_home_focus, |el| el.child(self.paper_home_window_controls(&dragging, window, cx)))
             .when(self.spotlight.is_some(), |el| {
                 el.child(self.spotlight_overlay(cx))
             })

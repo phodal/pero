@@ -107,8 +107,6 @@ pub(crate) struct Workbench {
     /// Hides the sidebar column. Project expansion and revealed session counts stay.
     pub projects_collapsed: bool,
     pub sidebar_collapsed: bool,
-    /// An explicit request for the full Workbench while on the Paper landing.
-    pub(crate) paper_home_workbench: bool,
     pub project_tab: crate::projects::ProjectTab,
     pub(crate) local_roadmap: crate::local_roadmap::RoadmapState,
     pub task_status: crate::projects::TaskStatusFilter,
@@ -422,7 +420,6 @@ impl Workbench {
             revealed_sessions: Default::default(),
             projects_collapsed: false,
             sidebar_collapsed: false,
-            paper_home_workbench: false,
             project_tab: Default::default(),
             local_roadmap: Default::default(),
             task_status: Default::default(),
