@@ -1,6 +1,6 @@
 //! Paper's Library landing: one real saved place, then the catalog or first import.
 use super::super::model::{
-    PaperRow, PinnedPage, WorkspacePlace, WorkspaceTab, author_line, parse_png, pdf_document_path,
+    PaperRow, PinnedPage, WorkspaceTab, author_line, parse_png, pdf_document_path,
     pinned_document_matches,
 };
 use super::super::pdf_page::pdf_page_image_path;
@@ -10,14 +10,14 @@ use super::{import::ImportMode, reader_session::stored_places};
 use gpui_kit::{
     component::{
         Disableable, Icon,
-        button::{Button, ButtonCustomVariant, ButtonVariants},
+        button::Button,
         menu::{DropdownMenu, PopupMenuItem},
     },
     prelude::*,
     *,
 };
 use pero_chat_ui::assets::UiIcon;
-use pero_theme::{ActionKind, Chrome, TYPE_CAPTION, action_button, segmented_option};
+use pero_theme::{ActionKind, Chrome, TYPE_CAPTION, action_button};
 use std::sync::Arc;
 
 pub(super) struct LibraryThumb {
@@ -92,169 +92,65 @@ impl PaperWorkspace {
         .detach();
     }
 
-    pub(super) fn library_home_nav(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn library_home_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let workspace = cx.entity().downgrade();
-        let research = [
-            (WorkspacePlace::Results, self.t("paper.results").to_string()),
-            (
-                WorkspacePlace::Programs,
-                self.t("paper.programs").to_string(),
-            ),
-        ];
-        let collections = self
-            .library
-            .bundles
-            .iter()
-            .map(|bundle| (bundle.id.clone(), bundle.title.clone()))
-            .collect::<Vec<_>>();
         let refresh = self.t("paper.refresh");
-        let selected_fill = if chrome.dark {
-            chrome.palette.accent_soft
-        } else {
-            rgb(0xe6f1f2).into()
-        };
-        let selected_ink = if chrome.dark {
-            chrome.palette.accent_text
-        } else {
-            rgb(0x00696f).into()
-        };
         #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        let shared_workspace = self.t("nav.research_workspace").to_string();
+        let shared_title = self.t("nav.research_workspace").to_string();
         #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        let open_workspace = self.t("paper.library.open_research_workspace");
-        div()
-            .id("paper-home-nav")
-            .flex()
-            .items_center()
-            .justify_center()
-            .flex_shrink_0()
-            .w_full()
-            .h(px(51.))
-            .gap(px(8.))
-            .px(px(12.))
-            .border_b_1()
-            .border_color(chrome.palette.border.opacity(0.55))
-            .bg(chrome.palette.bg)
-            .child(
-                segmented_option(
-                    "paper-home-library",
-                    self.t("paper.home.library"),
-                    true,
-                    chrome,
-                    cx,
-                )
-                .custom(
-                    ButtonCustomVariant::new(cx)
-                        .color(selected_fill)
-                        .foreground(selected_ink)
-                        .hover(selected_fill)
-                        .active(selected_fill),
-                )
-                .icon(Icon::default().path(UiIcon::BookOpenText.path()))
-                .on_click(
-                    cx.listener(|this, _, _, cx| this.choose_place(WorkspacePlace::Library, cx)),
-                ),
-            )
-            .child(
+        let shared_label = self.t("paper.library.open_research_workspace");
+
+        let mut actions = Vec::new();
+        if !self.library_loaded || !self.library.papers.is_empty() {
+            actions.push(
                 action_button(
-                    "paper-home-discover",
-                    self.t("paper.discover"),
+                    "paper-home-import",
+                    self.t("paper.home.import"),
                     ActionKind::Ghost,
                     chrome,
                     cx,
                 )
-                .icon(Icon::default().path(UiIcon::Search.path()))
-                .on_click(
-                    cx.listener(|this, _, _, cx| this.choose_place(WorkspacePlace::Discover, cx)),
-                ),
-            )
-            .child(
-                action_button(
-                    "paper-home-research",
-                    self.t("paper.home.research"),
-                    ActionKind::Ghost,
-                    chrome,
-                    cx,
-                )
-                .icon(Icon::default().path(UiIcon::FlaskConical.path()))
+                .h(px(35.))
+                .border_color(chrome.palette.border.opacity(0.75))
+                .icon(Icon::default().path(UiIcon::Plus.path()))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.enter_import(cx);
+                    this.import_mode = ImportMode::Find;
+                    this.import_error = None;
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        actions.push(
+            pero_theme::ghost_icon_button("paper-home-actions", chrome, cx)
+                .icon(Icon::default().path(UiIcon::Dots.path()))
+                .accessibility_label(self.t("settings.more_actions"))
                 .dropdown_menu(move |menu, _, _| {
-                    let menu = research
-                        .clone()
-                        .into_iter()
-                        .fold(menu, |menu, (place, title)| {
-                            let workspace = workspace.clone();
-                            menu.item(PopupMenuItem::new(title).on_click(move |_, _, cx| {
-                                let _ =
-                                    workspace.update(cx, |this, cx| this.choose_place(place, cx));
-                            }))
-                        });
-                    let menu = collections.iter().fold(menu, |menu, (id, title)| {
-                        let workspace = workspace.clone();
-                        let id = id.clone();
-                        menu.item(PopupMenuItem::new(title.clone()).on_click(move |_, _, cx| {
-                            let _ =
-                                workspace.update(cx, |this, cx| this.open_bundle(id.clone(), cx));
-                        }))
-                    });
+                    let owner = workspace.clone();
+                    let menu = menu.item(PopupMenuItem::new(refresh).on_click(move |_, _, cx| {
+                        let _ = owner.update(cx, |this, cx| this.refresh(cx));
+                    }));
                     #[cfg(all(feature = "native-shell", target_os = "macos"))]
                     let menu = {
-                        let title = shared_workspace.clone();
-                        menu.item(PopupMenuItem::new(open_workspace).on_click(
+                        let title = shared_title.clone();
+                        menu.item(PopupMenuItem::new(shared_label).on_click(
                             move |_, window, cx| {
                                 crate::native_shell::open(title.clone(), window, cx);
                             },
                         ))
                     };
-                    let workspace = workspace.clone();
-                    menu.separator()
-                        .item(PopupMenuItem::new(refresh).on_click(move |_, _, cx| {
-                            let _ = workspace.update(cx, |this, cx| this.refresh(cx));
-                        }))
-                }),
-            )
-            .into_any_element()
-    }
-
-    pub(super) fn library_home_header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let chrome = Chrome::from_app(cx);
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .min_h(px(47.))
-            .mb(px(22.))
-            .child(
-                div()
-                    .text_size(px(32.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t("paper.home.library")),
-            )
-            .when(
-                !self.library_loaded || !self.library.papers.is_empty(),
-                |el| {
-                    el.child(
-                        action_button(
-                            "paper-home-import",
-                            self.t("paper.home.import"),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .h(px(35.))
-                        .border_color(chrome.palette.border.opacity(0.75))
-                        .icon(Icon::default().path(UiIcon::Plus.path()))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.enter_import(cx);
-                            this.import_mode = ImportMode::Find;
-                            this.import_error = None;
-                            cx.notify();
-                        })),
-                    )
-                },
-            )
-            .into_any_element()
+                    menu
+                })
+                .into_any_element(),
+        );
+        super::paper_chrome::paper_page_header(
+            "paper-library-heading",
+            self.t("paper.home.library"),
+            actions,
+            chrome,
+        )
     }
 
     pub(super) fn library_continue(

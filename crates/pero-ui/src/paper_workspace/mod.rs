@@ -39,4 +39,4 @@ mod view;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
 pub(crate) use model::{open_link, CompareDraft, PaperLink};
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
-pub(crate) use view::{PaperSplitPersist, PaperWorkspace};
+pub(crate) use view::{PaperDestination, PaperSidebarItem, PaperSplitPersist, PaperWorkspace};

@@ -55,6 +55,10 @@ mod download;
 mod library_list;
 #[path = "library_home.rs"]
 mod library_home;
+#[path = "paper_chrome.rs"]
+mod paper_chrome;
+pub(crate) use paper_chrome::{PaperDestination, PaperSidebarItem};
+
 #[path = "search_hits.rs"]
 mod search_hits;
 #[path = "saved_text.rs"]
@@ -540,7 +544,7 @@ impl Render for PaperWorkspace {
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
             let chrome = Chrome::from_app(cx);
-            (chrome.palette.accent_soft, chrome.palette.text)
+            (if self.reading.is_some() { chrome.palette.accent_soft } else { chrome.palette.surface }, chrome.palette.text)
         };
         #[cfg(feature = "native-probe")] let bounds_probe = { self.probe_bounds.clear(); Some(self.probe_bounds.probe("workspace".into())) };
         #[cfg(not(feature = "native-probe"))] let bounds_probe = None::<gpui::AnyElement>;
@@ -553,7 +557,7 @@ impl Render for PaperWorkspace {
             .min_w_0()
             .bg(background)
             .text_color(foreground)
-            .when(!self.is_library_home(), |el| el.child(self.header(window, cx)))
+            .when(self.reading.is_some(), |el| el.child(self.header(window, cx)))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 let Some(path) = import::dropped_pdf(paths.paths()) else { return };
                 this.start_pdf_import(path, cx);
@@ -739,39 +743,39 @@ impl PaperWorkspace {
         if let Some(reading) = &self.reading {
             return self.reading_with_hits(reading, beside, search_beside, cx);
         }
-        if self.record.is_some() && !self.results_keep_list() {
-            return self.record_body(cx);
-        }
-        if self.loading && self.library.papers.is_empty() && self.error.is_none() {
-            return self.library_skeleton(cx);
-        }
-        let content = match self.tab {
-            WorkspaceTab::Library => self.library_body(library_split, cx),
-            WorkspaceTab::Discover => self.discover_body(cx),
-            WorkspaceTab::Results => self.results_body(beside, cx),
-            WorkspaceTab::Programs => self.programs_body(beside, cx),
-        };
-        if self.is_library_home() {
+        let content = if let Some(record) = self.record.as_ref().filter(|_| !self.results_keep_list()) {
+            let title = if let Some(report) = &record.report { report.title.clone() }
+                else if let Some(study) = &record.study { study.question.clone() }
+                else { record.title.clone() };
             let chrome = Chrome::from_app(cx);
-            return div().flex().flex_col().flex_1().min_h_0().min_w_0().items_center()
-                .bg(chrome.palette.surface)
-                .child(self.library_home_nav(cx))
-                .child(div().w_full().min_w_0().min_h_0().flex_1().flex().flex_col().items_center().px(px(32.))
-                    .child(div().w_full().max_w(px(1100.)).flex().flex_col().flex_1().min_h_0().min_w_0()
-                        .pt(px(41.)).child(self.library_home_header(cx)).child(content)))
-                .into_any_element();
-        }
-        let nav = self.workspace_nav(beside, cx);
-        div()
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .when(beside, |el| el.flex_row())
-            .when(!beside, |el| el.flex_col())
-            .child(nav)
-            .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(content))
-            .into_any_element()
+            let back = action_button("paper-back", self.t(if self.return_results { "paper.results" } else { "paper.back" }),
+                ActionKind::Ghost, chrome, cx)
+                .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
+            let header = paper_chrome::paper_page_header("paper-record-heading", title, [back.into_any_element()], chrome);
+            div().flex().flex_col().flex_1().min_h_0().min_w_0().child(header)
+                .child(self.record_body(cx)).into_any_element()
+        } else {
+            let content = if self.is_library_home() && self.loading && self.library.papers.is_empty() && self.error.is_none() {
+                self.library_skeleton(cx)
+            } else {
+                match self.tab {
+                    WorkspaceTab::Library => self.library_body(library_split, cx),
+                    WorkspaceTab::Discover => self.discover_body(cx),
+                    WorkspaceTab::Results => self.results_body(beside, cx),
+                    WorkspaceTab::Programs => self.programs_body(beside, cx),
+                }
+            };
+            if self.is_library_home() || self.comparing {
+                let heading = if self.comparing {
+                    let chrome = Chrome::from_app(cx);
+                    let back = action_button("paper-back", self.t("paper.back"), ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
+                    paper_chrome::paper_page_header("paper-compare-heading", self.t("paper.compare.title"), [back.into_any_element()], chrome)
+                } else { self.library_home_header(cx) };
+                div().flex().flex_col().flex_1().min_h_0().min_w_0().child(heading).child(content).into_any_element()
+            } else { content }
+        };
+        paper_chrome::paper_page_frame(content, beside, Chrome::from_app(cx))
     }
 
     fn library_body(&self, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -863,15 +867,16 @@ impl PaperWorkspace {
         let probe = None::<AnyElement>;
         inspector_page("paper-inspector", chrome)
             .relative().children(probe)
+            .rounded(px(12.))
+            .border_1().border_color(chrome.palette.border.opacity(0.7))
+            .bg(chrome.palette.surface)
+            .p(px(if library_split { 24. } else { 16. }))
             .when(library_split, |el| {
                 el.w(px(self.split.library_inspector))
+                    .max_w(relative(0.59))
                     .min_w(px(layout_split::LIBRARY_INSPECTOR_MIN))
                     .flex_shrink_0()
             })
-            .child(div().flex().justify_end().child(
-                action_button("paper-library-close-inspector", self.t("paper.home.close_preview"), ActionKind::Ghost, chrome, cx)
-                    .on_click(cx.listener(|this, _, _, cx| { this.preview = None; cx.notify(); })),
-            ))
             .child(header)
             .child(tabs)
             .child(sections)
