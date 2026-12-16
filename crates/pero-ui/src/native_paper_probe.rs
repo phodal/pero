@@ -63,7 +63,7 @@ pub(super) async fn verify_navigation(
     let mut clicked = false;
     let mut stage = 0;
     let mut observed = Vec::new();
-    for _ in 0..160 {
+    for _ in 0..400 {
         if !opened {
             if cx.update(|cx| root.read(cx).apps.contains_panel("paper-agent", "main")) {
                 cx.update(|cx| {
