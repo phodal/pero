@@ -121,24 +121,29 @@ impl Workbench {
     ) -> AnyElement {
         let chrome = pero_theme::Chrome::from_app(cx);
         let show = self.t("sidebar.show");
-        let workspace = std::path::Path::new(&self.workspace)
-            .file_name().and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned);
+        let workspace = self.current_project(cx).map(|project| project.name).or_else(|| {
+            std::path::Path::new(&self.workspace)
+                .file_name().and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        });
         div().absolute().top_0().left_0().right_0().h(px(51.))
             .child(div().absolute().top(px(8.)).left(px(sidebar::traffic_inset(window) + 4.))
                 .child(Button::new("paper-home-workbench").ghost().h(px(35.))
                     .child(div().flex().items_center().gap(px(7.))
                         .child(img("brand/openpero.svg").size(px(22.)))
                         .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("Paper")))
-                    .accessibility_label(show).tooltip(show).on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))))
+                    .accessibility_label(format!("Paper, {show}")).tooltip(show)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))))
             .when_some(workspace, |el, name| el.child(
-                div().absolute().top(px(8.)).right(px(14.)).max_w(px(180.))
-                    .child(pero_theme::action_button("paper-home-workspace", name, pero_theme::ActionKind::Ghost, chrome, cx)
-                        .icon(gpui_kit::component::Icon::default().path(pero_chat_ui::assets::UiIcon::Folder.path()))
-                        .text_size(px(13.)).text_color(chrome.palette.text_muted)
-                        .child(pero_chat_ui::assets::UiIcon::ChevronsUpDown.element().size(px(12.)))
-                        .tooltip(show).on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))))))
+                div().absolute().top(px(8.)).right(px(14.))
+                    .child(Button::new("paper-home-workspace").ghost().h(px(35.)).max_w(px(180.))
+                        .accessibility_label(format!("{name}, {show}")).tooltip(show)
+                        .child(div().flex().items_center().min_w_0().gap(px(8.)).text_color(chrome.palette.text_muted)
+                            .child(pero_chat_ui::assets::UiIcon::Folder.element().size(px(14.)).flex_shrink_0())
+                            .child(div().min_w_0().text_ellipsis().whitespace_nowrap().text_size(px(13.)).child(name))
+                            .child(pero_chat_ui::assets::UiIcon::ChevronsUpDown.element().size(px(12.)).flex_shrink_0()))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))))))
             .child(sidebar::window_drag(div().id("paper-home-window-drag").absolute().top_0().left(px(185.)).w(px(76.)).h_full(), dragging, window))
             .into_any_element()
     }
