@@ -45,6 +45,67 @@ fn click(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
     );
 }
 
+/// Use the existing workbench controls and paint bounds instead of calling
+/// Paper navigation methods. This mode never invokes a model or provider.
+pub(super) async fn verify_navigation(
+    root: &Entity<Workbench>,
+    window: AnyWindowHandle,
+    cx: &mut AsyncApp,
+) -> anyhow::Result<Value> {
+    use crate::paper_workspace::PaperDestination as Place;
+    let route = [
+        ("paper-sidebar-discover", Place::Discover),
+        ("paper-sidebar-results", Place::Results),
+        ("paper-sidebar-programs", Place::Programs),
+        ("paper-sidebar-library", Place::Library),
+    ];
+    let mut opened = false;
+    let mut clicked = false;
+    let mut stage = 0;
+    let mut observed = Vec::new();
+    for _ in 0..160 {
+        if !opened {
+            if cx.update(|cx| root.read(cx).apps.contains_panel("paper-agent", "main")) {
+                cx.update(|cx| {
+                    root.update(cx, |root, cx| root.open_app("paper-agent".into(), "main".into(), cx))
+                });
+                opened = true;
+            }
+        } else {
+            let (bounds, width, selection) = cx.update(|cx| {
+                let this = root.read(cx);
+                let selection = this.active_native_paper(cx).and_then(|paper| {
+                    paper.read(cx).sidebar_items().into_iter().find(|item| item.selected)
+                        .map(|item| item.destination)
+                });
+                (this.view_bounds.sidebar.snapshot(), this.layout.sidebar_width, selection)
+            });
+            if let Some((key, expected)) = route.get(stage) {
+                if clicked && selection.as_ref() == Some(expected) {
+                    observed.push(*key);
+                    stage += 1;
+                    clicked = false;
+                } else if !clicked {
+                    if let Some(pos) = center(&bounds[*key]) {
+                        anyhow::ensure!(f32::from(pos.x) < width, "{key} is not inside Workbench sidebar");
+                        window.update(cx, |_, window, cx| click(pos, window, cx))?;
+                        clicked = true;
+                    }
+                }
+            } else if clicked {
+                if selection.is_none() && bounds["paper-sidebar-library"].is_null() {
+                    return Ok(json!({"passed": true, "visited": observed, "removedOnExit": true}));
+                }
+            } else if let Some(pos) = center(&bounds["sessions"]) {
+                window.update(cx, |_, window, cx| click(pos, window, cx))?;
+                clicked = true;
+            }
+        }
+        cx.background_executor().timer(Duration::from_millis(100)).await;
+    }
+    anyhow::bail!("Paper sidebar navigation timed out after routes {observed:?}; click dispatched: {clicked}")
+}
+
 pub(super) async fn verify(
     root: &Entity<Workbench>,
     window: AnyWindowHandle,

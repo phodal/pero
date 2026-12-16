@@ -470,8 +470,19 @@ pub(crate) struct RetainedApp {
     _subscription: Subscription,
     _observation: Subscription,
     _paper_split: Option<Subscription>,
+    _paper_sidebar: Option<Subscription>,
 }
 impl Workbench {
+    pub(crate) fn active_native_paper(&self, cx: &App) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
+        let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() else {
+            return None;
+        };
+        if name != "paper-agent" {
+            return None;
+        }
+        self.native_app_pages.get(&(name.clone(), panel.clone()))?.view.read(cx).paper_entity()
+    }
+
     pub(crate) fn paste_app_text(&self, cx: &App) -> bool {
         #[cfg(not(target_family = "wasm"))]
         {
@@ -792,7 +803,20 @@ impl Workbench {
                 }
             }
         });
-        let paper_split = view.read(cx).paper_entity().map(|paper| {
+        let paper = view.read(cx).paper_entity();
+        let paper_sidebar = paper.as_ref().map(|paper| {
+            let mut rendered = paper.read(cx).sidebar_items();
+            cx.observe(paper, move |this, paper, cx| {
+                let items = paper.read(cx).sidebar_items();
+                if items != rendered {
+                    rendered = items;
+                    if this.active_native_paper(cx).as_ref().is_some_and(|active| active == &paper) {
+                        cx.notify();
+                    }
+                }
+            })
+        });
+        let paper_split = paper.map(|paper| {
             cx.subscribe(&paper, |this, _, event: &crate::paper_workspace::PaperSplitPersist, cx| {
                 let mut preferences = this.preferences.clone();
                 preferences.paper_workspace = event.0;
@@ -806,6 +830,7 @@ impl Workbench {
                 _subscription: subscription,
                 _observation: observation,
                 _paper_split: paper_split,
+                _paper_sidebar: paper_sidebar,
             },
         );
         cx.notify();

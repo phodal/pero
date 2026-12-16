@@ -36,6 +36,7 @@ pub(crate) struct AppShortcut {
     pub badge: Option<String>,
     pub placement: crate::apps::AppPlacement,
     pub name: String, pub panel: String, pub label: String, pub icon: String, pub active: bool,
+    pub destinations: Vec<AnyElement>,
 }
 pub(crate) struct SidebarProps<'a> {
     pub shortcut_bounds: &'a crate::view_bounds::ViewBounds,
@@ -457,7 +458,9 @@ pub(crate) fn sidebar(ui: Ui<'_>, width: f32, props: SidebarProps<'_>, settings:
                     pero_theme::sidebar_row(("sidebar-app", index), app.label, None, app.badge.map(Into::into), app.active, pero_theme::RowLevel::Nav,
                         Some(Icon::default().path(app.icon).into_any_element()), chrome, cx, click(&on_action, action)).into_any_element()
                 };
-                div().relative().w_full().flex().justify_center().child(element).child(props.shortcut_bounds.probe(app.name))
+                let shortcut = div().relative().w_full().flex().justify_center()
+                    .child(element).child(props.shortcut_bounds.probe(app.name));
+                div().w_full().flex().flex_col().child(shortcut).children(app.destinations)
             }).collect::<Vec<_>>();
     let projects = props.projects.into_iter().map(|project| {
         let selected = props.active_project == Some(project.key.as_str());
