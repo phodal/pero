@@ -233,6 +233,23 @@ pub(crate) struct FisherAttempt {
     pub annotation_gap: bool,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FisherComparison {
+    Within,
+    Outside,
+    Unknown,
+}
+
+impl FisherAttempt {
+    pub(crate) fn review_comparison(&self) -> FisherComparison {
+        match (self.status.as_str(), self.verdict.as_str()) {
+            ("completed", "REPRODUCED") => FisherComparison::Within,
+            ("completed", "MISMATCH") => FisherComparison::Outside,
+            _ => FisherComparison::Unknown,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FisherItem {
     pub id: String,
@@ -446,6 +463,23 @@ fn finite_text(value: Option<&Value>) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn review_uses_the_frozen_verdict_not_equality_or_machine_review() {
+        for (status, verdict, expected) in [
+            ("completed", "REPRODUCED", FisherComparison::Within),
+            ("completed", "MISMATCH", FisherComparison::Outside),
+            ("completed", "INCONCLUSIVE", FisherComparison::Unknown),
+            ("environment_failed", "REPRODUCED", FisherComparison::Unknown),
+        ] {
+            let attempt = fisher_attempt(&json!({
+                "execution": {"status": status},
+                "report": {"result_verdict": verdict, "reported": 19.1434, "actual": 19.1434, "difference": 0},
+                "independent": {"numeric_recomputation": "PASS"},
+            })).unwrap();
+            assert_eq!(attempt.review_comparison(), expected);
+        }
+    }
 
     #[test]
     fn fisher_status_keeps_a_frozen_attempt() {

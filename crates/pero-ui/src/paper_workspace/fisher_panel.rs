@@ -7,6 +7,9 @@ use gpui_kit::{component::{input::InputState, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, TYPE_CAPTION, action_button, empty_state, feedback, list_row, list_surface, segmented_option, segmented_track};
 
 pub(super) struct FisherDesk {
+    pub review_open: bool,
+    review_details: bool,
+    review_marker: FocusHandle,
     pub mode: FisherMode,
     pub confirmed: bool,
     pub editing: bool,
@@ -43,7 +46,7 @@ impl FisherDesk {
         let lower = cx.new(|cx| InputState::new(window, cx));
         let upper = cx.new(|cx| InputState::new(window, cx));
         tolerance.update(cx, |state, cx| state.set_value("0.00005", window, cx));
-        Self { mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, receipt: None, focus_attempt: false, tolerance, lower, upper }
+        Self { review_open: false, review_details: false, review_marker: cx.focus_handle(), mode: FisherMode::Absolute, confirmed: false, editing: true, seen: false, observations: false, item: None, attempt: None, log: None, saved: None, pending: None, receipt: None, focus_attempt: false, tolerance, lower, upper }
     }
 }
 
@@ -81,7 +84,7 @@ impl PaperWorkspace {
                             reading.focus_regions = ready.rects.clone();
                             reading.view = Some(ReadingView::Pdf);
                         }
-                        this.page_image.notes_open = true;
+                        this.fisher.review_open = true;
                         this.fisher_annotation = Some(ready.annotation_id.clone());
                         this.fisher_status = None;
                         this.fisher_error = None;
@@ -132,7 +135,8 @@ impl PaperWorkspace {
             self.pin_open = Some((attempt.document_id.clone(), attempt.page));
         }
         self.open_saved_paper(attempt.paper_id.clone(), cx);
-        self.page_image.notes_open = true;
+        self.page_image.notes_open = !attempt.fisher;
+        self.fisher.review_open = attempt.fisher;
         self.fisher.focus_attempt = !attempt.annotation_id.is_empty();
         if let Some(reading) = self.reading.as_mut() {
             if attempt.page >= 1 {
@@ -172,7 +176,7 @@ impl PaperWorkspace {
             reading.focus_regions = rects;
             reading.view = Some(ReadingView::Pdf);
         }
-        self.page_image.notes_open = true;
+        self.page_image.notes_open = self.fisher_annotation.is_none();
         self.fisher.focus_attempt = false;
     }
 
@@ -190,13 +194,17 @@ impl PaperWorkspace {
             return;
         }
         if self.fisher_annotation.as_deref() != Some(id.as_str()) {
+            let review_open = self.fisher.review_open;
             self.reset_fisher_form();
+            self.fisher.review_open = review_open;
         }
         self.fisher_annotation = Some(id.clone());
         self.load_fisher_status(id, cx);
     }
 
     pub(super) fn reset_fisher_form(&mut self) {
+        self.fisher.review_open = false;
+        self.fisher.review_details = false;
         self.fisher.mode = FisherMode::Absolute;
         self.fisher.confirmed = false;
         self.fisher.editing = true;
@@ -224,6 +232,7 @@ impl PaperWorkspace {
             return;
         }
         let Some(body) = fisher_select_request(&document_id) else { return };
+        let generation = self.read_generation;
         self.fisher_busy = true;
         self.fisher_error = None;
         let apps = crate::native::apps();
@@ -233,13 +242,19 @@ impl PaperWorkspace {
                 parse_fisher_selection(&bytes)
             }).await;
             let _ = this.update(cx, |this, cx| {
+                if this.read_generation != generation || !this.reading.as_ref().is_some_and(|reading| reading.pdf.as_ref().is_some_and(|pdf| pdf.id == document_id)) {
+                    return;
+                }
                 this.fisher_busy = false;
                 match loaded {
                     Ok(selection) => {
                         this.fisher_annotation = None;
                         this.fisher_status = None;
                         this.fisher_error = None;
-                        this.page_image.notes_open = true;
+                        this.fisher.review_open = true;
+                        if let Some(reading) = this.reading.as_mut() {
+                            reading.view = Some(ReadingView::Pdf);
+                        }
                         this.show_pdf_page(selection.page, cx);
                         if let Some(reading) = this.reading.as_ref() {
                             let (id, generation) = (reading.id.clone(), reading.generation);
@@ -247,7 +262,8 @@ impl PaperWorkspace {
                         }
                     }
                     Err(error) => {
-                        this.fisher_error = Some(error);
+                        this.fisher_error = Some(error.clone());
+                        this.show_pdf_action(error, true);
                         cx.notify();
                     }
                 }
@@ -395,7 +411,88 @@ impl PaperWorkspace {
         cx.notify();
     }
 
-    pub(super) fn fisher_status_panel(&self, digest: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn close_fisher_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.fisher.review_open = false;
+        self.fisher.review_details = false;
+        self.fisher.review_marker.focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn fisher_page_marker(&self, document: &str, page: u32, width: f32, height: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pdf = self.reading.as_ref()?.pdf.as_ref()?;
+        if pdf.id != document || page != 4 || !self.fisher_document(&pdf.file_digest) {
+            return None;
+        }
+        let rect = pdf.notes.iter().find(|note| fisher_source_note(note)).and_then(|note| note.rects.first())
+            .or_else(|| self.fisher.receipt.as_ref()?.rects.first())?;
+        let chrome = Chrome::from_app(cx);
+        Some(div().absolute()
+            .left(px((0.89 * width).min(width - 86.).max(0.)))
+            .top(px(((rect.y + rect.height * 0.5) as f32 * height - 17.).max(0.)))
+            .child(action_button("paper-fisher-review-marker", self.t("paper.fisher.review_marker"), ActionKind::Ghost, chrome, cx)
+                .bg(chrome.palette.warning_bg)
+                .border_1().border_color(chrome.palette.warning)
+                .track_focus(&self.fisher.review_marker)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.fisher.review_open { this.close_fisher_review(window, cx); }
+                    else { this.fisher.review_open = true; cx.notify(); }
+                })))
+            .into_any_element())
+    }
+
+    pub(super) fn fisher_review_tray(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pdf = reading.pdf.as_ref()?;
+        if !self.fisher.review_open || reading.pdf_page != 4 || (reading.view.is_some() && reading.view != Some(ReadingView::Pdf)) || !self.fisher_document(&pdf.file_digest) {
+            return None;
+        }
+        let summary = self.chosen_fisher().and_then(|(id, attempt)| {
+            let item = self.fisher_status.as_ref()?.items.iter().find(|item| item.id == id)?;
+            attempt.has_report.then(|| (attempt, item.comparison.clone()))
+        });
+        let detail = (self.fisher.review_details || summary.is_none()).then(|| self.fisher_status_panel(&pdf.file_digest, cx)).flatten();
+        let details_open = self.fisher.review_details;
+        let chrome = Chrome::from_app(cx);
+        let metric = |label: &'static str, value: String| div().flex().flex_col().gap(px(3.))
+            .child(self.fisher_note(label, chrome)).child(div().text_color(chrome.palette.text).child(value));
+        Some(div().id("paper-fisher-review-tray")
+            .flex().justify_center().flex_shrink_0().border_t_1().border_color(chrome.palette.border)
+            .bg(chrome.palette.surface)
+            .child(div().w_full().max_w(px(760.)).px(px(18.)).py(px(10.)).flex().flex_col().gap(px(8.))
+                .child(div().flex().items_center().justify_between().gap(px(8.))
+                    .child(div().child(self.t("paper.fisher.review_title")))
+                    .child(action_button("paper-fisher-review-close", self.t("paper.fisher.review_close"), ActionKind::Ghost, chrome, cx)
+                        .on_click(cx.listener(|this, _, window, cx| this.close_fisher_review(window, cx)))))
+                .when_some(summary, |tray, (attempt, criterion)| {
+                    let (key, tone) = match attempt.review_comparison() {
+                        super::super::fisher::FisherComparison::Within => ("paper.fisher.review_match", chrome.palette.success),
+                        super::super::fisher::FisherComparison::Outside => ("paper.fisher.review_mismatch", chrome.palette.warning),
+                        super::super::fisher::FisherComparison::Unknown => ("paper.fisher.not_checked", chrome.palette.text_muted),
+                    };
+                    let criterion = if let Some(tolerance) = criterion.strip_prefix("absolute · ") {
+                        format!("{} ≤ {tolerance} cm²", self.t("paper.fisher.absolute"))
+                    } else if let Some(tolerance) = criterion.strip_prefix("relative · ") {
+                        format!("{} ≤ {tolerance}", self.t("paper.fisher.relative"))
+                    } else {
+                        format!("{criterion} cm²")
+                    };
+                    tray.child(div().flex().flex_wrap().items_center().gap(px(18.))
+                        .child(metric(self.t("paper.fisher.reported"), format!("{} cm²", attempt.reported)))
+                        .child(metric(self.t("paper.fisher.actual"), format!("{} cm²", attempt.actual)))
+                        .child(metric(self.t("paper.fisher.review_criterion"), criterion))
+                        .child(div().text_color(tone).child(self.t(key))))
+                        .child(div().flex().flex_wrap().items_center().justify_between().gap(px(8.))
+                            .child(self.fisher_note(self.t("paper.fisher.review_human"), chrome))
+                            .child(action_button("paper-fisher-review-details", self.t(if details_open { "paper.fisher.review_less" } else { "paper.fisher.review_details" }), ActionKind::Primary, chrome, cx)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.fisher.review_details = !this.fisher.review_details;
+                                    cx.notify();
+                                }))))
+                })
+                .when_some(detail, |tray, detail| tray.child(div().id("paper-fisher-review-detail-scroll").max_h(px(180.)).overflow_y_scroll().child(detail))))
+            .into_any_element())
+    }
+
+    fn fisher_status_panel(&self, digest: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.fisher_document(digest) || (self.fisher_annotation.is_none() && self.fisher_error.is_none() && self.fisher.receipt.is_none()) {
             return None;
         }

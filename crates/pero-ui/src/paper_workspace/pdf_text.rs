@@ -966,7 +966,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
         let navigable = previewing && self.reading.as_ref().and_then(|reading| reading.tex.as_ref()).is_some_and(|tex| tex.navigable);
         let zoom = self.reading.as_ref().map(|reading| reading.pdf_zoom).unwrap_or(PAGE_FIT);
         let page_image = self.page_canvas(previewing, navigable, pdf.id.clone(), current, zoom, cx);
-        let fisher_panel = self.fisher_status_panel(&pdf.file_digest, cx);
         let text = pdf.pages.iter().find(|item| item.number == current).map(|item| item.text.clone()).unwrap_or_default();
         let paper_id = self.reading.as_ref().map(|reading| reading.id.clone()).unwrap_or_default();
         let document_id = if previewing { pdf.document_id.clone() } else { pdf.id.clone() };
@@ -1031,7 +1030,6 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
                 el.when_some(passage, |el, (heading, excerpt)| el.child(div().whitespace_normal().child(if heading.is_empty() { excerpt } else { format!("{heading}\n\n{excerpt}") })))
             })
             .when_some(download, |el, panel| el.child(panel))
-            .when_some(fisher_panel, |el, panel| el.child(panel))
             .when_some(canvas_toolbar, |el, toolbar| el.child(toolbar))
             .when_some(page_image, |el, canvas| el.child(canvas))
             .when_some(action_note, |el, note| el.child(note))

@@ -315,6 +315,7 @@ impl PaperWorkspace {
         let bytes = self.page_image.bytes.clone()?;
         let (width, height) = png_size(&bytes)?;
         let (shown, shown_height) = page_extent(zoom, width, height)?;
+        let fisher = if previewing { None } else { self.fisher_page_marker(&page_id, page, shown, shown_height, cx) };
         let bounds = self.page_image.bounds.clone();
         let marks = self.page_image.marks.clone();
         let saved = if previewing {
@@ -445,7 +446,8 @@ impl PaperWorkspace {
                         .w(px(shown))
                         .h(px(shown_height))
                         .child(image)
-                        .child(probe),
+                        .child(probe)
+                        .children(fisher),
                 )
                 .when(navigable, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).child(self.t("paper.tex.click"))))
                 .into_any_element(),
