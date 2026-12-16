@@ -661,13 +661,16 @@ impl PaperWorkspace {
         let chrome = Chrome::from_app(cx);
         let image = preview.map(|preview| {
             let page = self.t("paper.home.page").replace("{n}", &preview.number.to_string());
+            let page_height = 230.;
             div().relative().h(px(256.)).min_w_0().overflow_hidden()
                 .rounded(px(8.)).border_1().border_color(chrome.palette.border)
-                .bg(chrome.palette.surface_muted).px(px(16.)).pt(px(12.))
-                .child(div().w_full().rounded(px(4.)).overflow_hidden()
-                    .border_1().border_color(chrome.palette.border)
-                    .child(img(preview.image.clone()).w_full().aspect_ratio(preview.aspect_ratio)
-                        .object_fit(ObjectFit::Contain)))
+                .bg(chrome.palette.surface_muted).px(px(16.)).py(px(12.))
+                .flex().items_center().justify_center()
+                // GPUI needs both axes constrained for the image to paint inside the clipped pane.
+                .child(div().w(px(page_height * preview.aspect_ratio)).max_w_full().h(px(page_height))
+                    .rounded(px(4.)).overflow_hidden().border_1().border_color(chrome.palette.border)
+                    .bg(chrome.palette.surface).flex().items_center().justify_center()
+                    .child(img(preview.image.clone()).size_full().object_fit(ObjectFit::Contain)))
                 .child(div().absolute().top(px(12.)).right(px(12.)).rounded(px(5.))
                     .bg(chrome.palette.surface).px(px(7.)).py(px(4.))
                     .text_size(px(12.)).text_color(chrome.palette.text_muted).child(page))
