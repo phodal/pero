@@ -19,6 +19,7 @@ use gpui_kit::{
 use std::rc::Rc;
 
 mod content_corner;
+mod paper_review_placement;
 mod paper_sidebar;
 pub(crate) use content_corner::{at_content_corner, clear_content_corner, note_content_corner};
 
@@ -406,6 +407,7 @@ impl Render for Workbench {
             layout.chat_width = WorkspaceLayout::dock_width(width - layout.sidebar_width, layout.narrow, &self.preferences.layout);
             layout.content_visible = !layout.narrow;
         }
+        self.yield_floating_composer_to_paper_review(&mut layout, cx);
         let floating = layout.chat == ChatPlacement::Overlay;
         let compact = floating && layout.dock.composer_only();
         self.chat.update(cx, |chat, cx| if (chat.compact, chat.floating) != (compact, floating) {

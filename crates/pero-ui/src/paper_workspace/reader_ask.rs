@@ -40,11 +40,14 @@ impl PaperWorkspace {
         })
     }
 
-    pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reading_key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = &event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         let plain = !modifiers.platform && !modifiers.control && !modifiers.shift && !modifiers.alt;
-        if key == "escape" && plain && self.records_open {
+        if key == "escape" && plain && self.fisher.review_open {
+            self.close_fisher_review(window, cx);
+            cx.stop_propagation();
+        } else if key == "escape" && plain && self.records_open {
             self.close_records(cx);
             cx.stop_propagation();
         } else if key == "j" && !event.is_held && (modifiers.platform || modifiers.control) && !modifiers.alt && !modifiers.shift {

@@ -875,6 +875,7 @@ impl PaperWorkspace {
             div().text_color(chrome.palette.text_muted).child(self.t("paper.loading")).into_any_element()
         };
         let notes = reading.record.as_ref().and_then(|_| self.reading_note_column(reading, beside, cx));
+        let fisher = self.fisher_review_tray(reading, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -915,6 +916,7 @@ impl PaperWorkspace {
                     )
                     .when_some(notes, |el, notes| el.child(notes)),
             )
+            .children(fisher)
             .into_any_element()
     }
 }

@@ -235,6 +235,15 @@ impl WorkspaceLayout {
         }
         self
     }
+
+    /// A visible Paper review tray owns the bottom band. Only the floating composer yields.
+    pub(crate) fn yield_floating_composer(mut self, review_tray_visible: bool) -> Self {
+        if review_tray_visible && self.chat == ChatPlacement::Overlay {
+            self.chat = ChatPlacement::Hidden;
+            self.chat_width = 0.;
+        }
+        self
+    }
 }
 
 #[cfg(test)]
@@ -540,6 +549,31 @@ mod tests {
         for (name, width, inset, expected) in cases {
             assert_eq!(sidebar_toggle_slot(width, inset, pero_theme::GHOST_ICON_BUTTON), expected, "{name}");
         }
+    }
+
+    fn placed(chat: ChatPlacement, chat_width: f32) -> WorkspaceLayout {
+        WorkspaceLayout {
+            sidebar_width: 240.,
+            narrow: false,
+            chat,
+            dock: ChatDockView::Popup,
+            chat_width,
+            content_visible: true,
+            embedded_surface_visible: true,
+        }
+    }
+
+    #[test]
+    fn paper_review_tray_yields_only_the_floating_composer() {
+        let yielded = placed(ChatPlacement::Overlay, 0.).yield_floating_composer(true);
+        assert_eq!(yielded.chat, ChatPlacement::Hidden);
+        assert_eq!(yielded.chat_width, 0.);
+        let dock = placed(ChatPlacement::Dock, 420.).yield_floating_composer(true);
+        assert_eq!((dock.chat, dock.chat_width), (ChatPlacement::Dock, 420.));
+        let closed = placed(ChatPlacement::Overlay, 0.).yield_floating_composer(false);
+        assert_eq!(closed.chat, ChatPlacement::Overlay);
+        let minimized = placed(ChatPlacement::Minimized, 0.).yield_floating_composer(true);
+        assert_eq!(minimized.chat, ChatPlacement::Minimized);
     }
 
 }
