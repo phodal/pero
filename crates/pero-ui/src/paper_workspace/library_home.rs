@@ -461,16 +461,9 @@ fn library_primary(id: &'static str, label: &'static str, chrome: Chrome, cx: &A
     if chrome.dark {
         return action;
     }
-    let fill = rgb(0x0a7980).into();
-    action
-        .custom(
-            ButtonCustomVariant::new(cx)
-                .color(fill)
-                .foreground(rgb(0xffffff).into())
-                .hover(chrome.palette.action_hover)
-                .active(chrome.palette.action_hover),
-        )
-        .border_color(fill)
+    // ButtonCustomVariant deliberately tints at rest. Keep Primary for readable contrast.
+    let fill: Hsla = rgb(0x0a7980).into();
+    action.bg(fill).text_color(rgb(0xffffff)).border_color(fill)
 }
 
 /// The two-page empty-state illustration intentionally has no focus or action.
