@@ -9,7 +9,15 @@ mod form;
 use gpui_kit::{component::{input::{InputState, TextareaState}, *}, prelude::*, *};
 use pero_theme::{ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state, feedback, feedback_actions, list_row, list_surface, segmented_option, segmented_track};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProgramSection {
+    Report,
+    Candidates,
+    Plan,
+}
+
 pub(super) struct ProgramDesk {
+    section: Option<ProgramSection>,
     pub items: Vec<ProgramSummary>,
     pub error: Option<String>,
     pub loading: bool, pub(super) reading: bool,
@@ -53,6 +61,7 @@ pub(super) struct ProgramDesk {
 impl ProgramDesk {
     pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
         Self {
+            section: None,
             items: Vec::new(),
             error: None,
             loading: false, reading: false,
@@ -489,6 +498,7 @@ impl PaperWorkspace {
 
     pub(super) fn keep_program(&mut self, detail: ProgramDetail) {
         if self.programs.open.as_ref().is_none_or(|open| open.id != detail.id) {
+            self.programs.section = None;
             self.programs.scroll.set_offset(point(px(0.), px(0.)));
         }
         self.programs.open = Some(detail);
@@ -498,20 +508,59 @@ impl PaperWorkspace {
         let open = self.programs.open.clone();
         let reading = self.program_reading_line(cx);
         let failed = self.program_open_error(cx);
+        let chrome = Chrome::from_app(cx);
+        let draft = self.programs.draft;
+        let button = action_button(
+            "paper-program-new",
+            self.t(if draft { "paper.import.cancel" } else { "paper.program.new" }),
+            if draft { ActionKind::Ghost } else { ActionKind::Primary },
+            chrome,
+            cx,
+        )
+            .when(!draft, |button| button.icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path())))
+            .disabled(self.programs.starting || self.programs.saving)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.programs.draft = !this.programs.draft;
+                this.programs.scroll.set_offset(point(px(0.), px(0.)));
+                if !this.programs.draft { this.programs.budget_open = false; }
+                if this.programs.draft && this.programs.request_id.is_empty() {
+                    this.programs.request_id = uuid::Uuid::new_v4().to_string();
+                }
+                this.programs.form_error = None;
+                cx.notify();
+            }));
+        let title = self.t(if draft { "paper.program.draft" } else { "paper.programs" });
+        let heading = super::paper_chrome::paper_page_header("paper-program-heading", title, [button.into_any_element()], chrome);
         let stacked = !beside || self.programs.items.is_empty();
         let evidence = self.evidence_panel(if stacked { super::evidence_panel::EvidenceFrame::Stacked } else { super::evidence_panel::EvidenceFrame::Rail }, cx);
-        let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0().overflow_y_scroll().track_scroll(&self.programs.scroll).when_some(reading, |el, reading| el.child(reading)).when_some(failed, |el, failed| el.child(failed)).when(self.programs.draft, |el| el.child(self.program_form(cx))).when(!self.programs.draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
-        let list = div().id("paper-program-list").overflow_y_scroll().when(!stacked, |el| el.w(px(220.)).flex_shrink_0().h_full()).when(stacked, |el| el.flex_shrink_0().max_h(px(280.))).child(self.program_list(cx));
+        let split = !stacked && evidence.is_none();
+        let detail = div().id("paper-program-detail").flex().flex_col().flex_1().min_h_0().min_w_0()
+            .overflow_y_scroll().track_scroll(&self.programs.scroll)
+            .when_some(reading, |el, reading| el.child(reading))
+            .when_some(failed, |el, failed| el.child(failed))
+            .when(draft, |el| el.child(self.program_form(beside, cx)))
+            .when(!draft, |el| el.when_some(open, |el, detail| el.child(self.program_detail(detail, cx))));
+        let list = (!draft).then(|| self.program_list(cx));
+        let chrome = Chrome::from_app(cx);
+        let panel = if draft { div().flex() } else { list_surface(chrome) };
         div()
             .id("paper-programs")
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .when(!stacked, |el| el.flex_row())
-            .when(stacked, |el| el.flex_col())
-            .child(list)
-            .child(detail)
-            .when_some(evidence, |el, evidence| el.child(evidence))
+            .flex().flex_col().flex_1().min_h_0().min_w_0()
+            .child(heading)
+            .child(
+                panel.flex_1().min_h_0().min_w_0()
+                    .when(!stacked, |el| el.flex_row())
+                    .when(stacked, |el| el.flex_col())
+                    .when_some(list, |el, list| {
+                        el.child(div().id("paper-program-list").overflow_y_scroll()
+                            .when(!stacked, |el| el.w(px(if split { 313. } else { 210. })).flex_shrink_0().h_full()
+                                .bg(chrome.palette.surface_muted).border_r_1().border_color(chrome.palette.border))
+                            .when(stacked, |el| el.flex_shrink_0().max_h(relative(0.36)))
+                            .child(list))
+                    })
+                    .child(detail)
+                    .when_some(evidence, |el, evidence| el.child(evidence)),
+            )
             .into_any_element()
     }
 
@@ -529,27 +578,11 @@ impl PaperWorkspace {
             .px(chrome.geo(SPACE_12))
             .pt(chrome.geo(SPACE_12))
             .gap(chrome.geo(SPACE_8))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.history")))
-            .child(
-                action_button("paper-program-new", self.t(if self.programs.draft { "paper.import.cancel" } else { "paper.program.new" }), ActionKind::Ghost, chrome, cx)
-                    .self_start()
-                    .disabled(self.programs.starting || self.programs.saving)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.programs.draft = !this.programs.draft;
-                        if !this.programs.draft { this.programs.budget_open = false; }
-                        if this.programs.draft && this.programs.request_id.is_empty() {
-                            this.programs.request_id = uuid::Uuid::new_v4().to_string();
-                        }
-                        this.programs.form_error = None;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                action_button("paper-program-refresh", self.t("paper.program.refresh"), ActionKind::Ghost, chrome, cx)
-                    .self_start()
+            .child(div().flex().flex_wrap().items_center().justify_between()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t("paper.program.history")))
+                .child(action_button("paper-program-refresh", self.t("paper.program.refresh"), ActionKind::Ghost, chrome, cx)
                     .disabled(self.programs.loading || self.programs.starting || self.programs.saving)
-                    .on_click(cx.listener(|this, _, _, cx| this.reload_programs(cx))),
-            )
+                    .on_click(cx.listener(|this, _, _, cx| this.reload_programs(cx)))))
             .when(self.programs.loading && self.programs.items.is_empty(), |el| {
                 el.child(div().text_color(chrome.palette.text_muted).child(self.t("paper.program.loading")))
             })
@@ -576,13 +609,19 @@ impl PaperWorkspace {
                 el.child(empty_state(self.t("paper.program.empty"), None, chrome))
             })
             .when(!self.programs.items.is_empty(), |el| {
-                el.child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.history").to_string())).child(list_surface(chrome).children(self.programs.items.iter().enumerate().map(|(index, plan)| {
+                el.children(self.programs.items.iter().enumerate().map(|(index, plan)| {
                     let id = plan.id.clone();
-                    let trailing = format!("{}/{} {}", plan.rounds, plan.round_limit, self.t("paper.program.usage.rounds"));
-                    list_row(("paper-program", index), plan.question.clone(), Some(SharedString::from(trailing)), None, self.programs.open.as_ref().is_some_and(|open| open.id == plan.id), None, chrome)
+                    let trailing = format!("{} / {} {}", plan.rounds, plan.round_limit, self.t("paper.program.usage.rounds"));
+                    let selected = self.programs.open.as_ref().is_some_and(|open| open.id == plan.id);
+                    div().id(("paper-program", index)).flex().flex_col().gap(chrome.geo(SPACE_8))
+                        .p(chrome.geo(SPACE_12)).rounded(px(8.))
+                        .when(selected, |el| el.bg(chrome.palette.accent_soft).text_color(chrome.palette.accent_text))
+                        .when(!selected, |el| el.hover(move |el| el.bg(chrome.palette.surface_hover)))
+                        .child(div().whitespace_normal().font_weight(FontWeight::MEDIUM).child(plan.question.clone()))
+                        .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(trailing))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| { if this.programs.starting || this.programs.saving { return; } this.open_program(id.clone(), cx); }))
-                })))
+                }))
             })
             .when(self.programs.list_next.is_some(), |el| {
                 el.child(
@@ -673,6 +712,8 @@ impl PaperWorkspace {
         let candidate_pages = self.candidate_pages(&detail, cx);
         let jobs = self.program_jobs(&detail, cx);
         let report_first = program_opens_on_report(&detail, self.programs.run_id.is_some());
+        let section = self.programs.section.unwrap_or(if report_first { ProgramSection::Report } else { ProgramSection::Plan });
+        let tabs = [(ProgramSection::Report, "paper.program.reports"), (ProgramSection::Candidates, "paper.program.candidates"), (ProgramSection::Plan, "paper.program.plan")];
         let gaps = (!detail.gaps.is_empty()).then(|| detail.gaps.join("\n"));
         let stop = (!detail.stop_reason.is_empty()).then(|| self.stop_label(&detail.stop_reason));
         let acquisition = (!detail.acquisition.is_empty()).then(|| acquisition_key(&detail.acquisition).map(|key| self.t(key).to_string()).unwrap_or_else(|| detail.acquisition.clone()));
@@ -686,19 +727,33 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
-            .px(chrome.geo(SPACE_16))
-            .py(chrome.geo(SPACE_12))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).whitespace_normal().child(detail.question.clone()))
+            .px(chrome.geo(24.))
+            .py(chrome.geo(20.))
+            .child(div().text_size(chrome.text(22.)).font_weight(FontWeight::SEMIBOLD).whitespace_normal().child(detail.question.clone()))
             .when(!detail.deadline.is_empty(), |el| el.child(div().text_color(chrome.palette.text_muted).child(format!("{} {}", self.t("paper.program.deadline"), deadline_label(&detail.deadline, self.locale == "zh-CN")))))
             .when(plan_expired(&detail.deadline, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)), |el| el.child(div().whitespace_normal().child(self.t("paper.program.expired").to_string())))
             .when_some(error, |el, error| el.child(div().whitespace_normal().child(error)))
             .when_some(start, |el, start| el.child(start))
-            .when(detail.rounds > 0 || !detail.committed.is_empty(), |el| el.child(div().whitespace_normal().child(format!("{} {}", self.t("paper.program.review"), self.t("paper.program.review_note")))))
-            .children({
-                let report = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.reports").to_string())).child(rounds).when_some(pages, |el, pages| el.child(pages)).when_some(gaps, |el, gaps| el.child(self.program_block(self.t("paper.program.gaps"), gaps, chrome))).when_some(studies, |el, studies| el.child(studies)).when_some(jobs, |el, jobs| el.child(jobs)).into_any_element();
+            .when_some(stop, |el, stop| el.child(div().text_size(chrome.text(TYPE_BODY)).whitespace_normal().child(stop)))
+            .child(div().flex().flex_wrap().gap(chrome.geo(SPACE_12)).border_b_1().border_color(chrome.palette.border)
+                .children(tabs.into_iter().enumerate().map(|(index, (tab, key))| {
+                    div().pb(px(5.)).when(tab == section, |el| el.border_b_2().border_color(chrome.palette.action))
+                        .child(segmented_option(("paper-program-section", index), self.t(key), tab == section, chrome, cx)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.programs.section = Some(tab);
+                                this.programs.scroll.set_offset(point(px(0.), px(0.)));
+                                cx.notify();
+                            })))
+                })))
+            .when(section == ProgramSection::Report && (detail.rounds > 0 || !detail.committed.is_empty()), |el| el.child(
+                div().flex().flex_wrap().items_center().gap(chrome.geo(SPACE_8))
+                    .child(div().bg(chrome.palette.warning_bg).text_color(chrome.palette.warning).rounded(px(5.)).px(px(8.)).py(px(4.)).child(self.t("paper.program.review")))
+                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(self.t("paper.program.review_note")))))
+            .child({
+                let report = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(rounds).when_some(pages, |el, pages| el.child(pages)).when_some(gaps, |el, gaps| el.child(self.program_block(self.t("paper.program.gaps"), gaps, chrome))).when_some(studies, |el, studies| el.child(studies)).when_some(jobs, |el, jobs| el.child(jobs)).into_any_element();
                 let candidates = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(self.program_candidate_section(&detail, chrome)).when_some(candidate_pages, |el, pages| el.child(pages)).into_any_element();
-                let plan = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.plan").to_string())).child(self.program_block(self.t(limits_key), allowance, chrome)).when_some(stop, |el, stop| el.child(div().text_size(chrome.text(TYPE_BODY)).child(stop))).when_some(acquisition, |el, acquisition| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition, chrome))).when_some(seeds, |el, seeds| el.child(seeds)).when_some(scope, |el, scope| el.child(self.program_block(self.t("paper.program.scope"), scope, chrome))).when_some(inclusion, |el, inclusion| el.child(self.program_block(self.t("paper.program.include"), inclusion, chrome))).when_some(exclusion, |el, exclusion| el.child(self.program_block(self.t("paper.program.exclude"), exclusion, chrome))).into_any_element();
-                if report_first { vec![report, candidates, plan] } else { vec![plan, candidates, report] }
+                let plan = div().flex().flex_col().gap(chrome.geo(SPACE_12)).child(self.program_block(self.t(limits_key), allowance, chrome)).when_some(acquisition, |el, acquisition| el.child(self.program_block(self.t("paper.program.acquisition"), acquisition, chrome))).when_some(seeds, |el, seeds| el.child(seeds)).when_some(scope, |el, scope| el.child(self.program_block(self.t("paper.program.scope"), scope, chrome))).when_some(inclusion, |el, inclusion| el.child(self.program_block(self.t("paper.program.include"), inclusion, chrome))).when_some(exclusion, |el, exclusion| el.child(self.program_block(self.t("paper.program.exclude"), exclusion, chrome))).into_any_element();
+                match section { ProgramSection::Report => report, ProgramSection::Candidates => candidates, ProgramSection::Plan => plan }
             })
             .into_any_element()
     }
