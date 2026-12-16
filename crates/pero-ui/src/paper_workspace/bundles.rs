@@ -96,7 +96,7 @@ impl PaperWorkspace {
                             .min_w_0()
                             .min_h_0()
                             .when(library_split, |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
-                            .child(self.paper_list(rows, selected, cx)),
+                            .child(self.paper_list(rows, selected, !library_split || selected.is_some(), cx)),
                     )
                     .when(library_split && inspector.is_some(), |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx)))
                     .children(inspector),

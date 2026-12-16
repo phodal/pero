@@ -9,7 +9,9 @@ use super::PaperWorkspace;
 impl PaperWorkspace {
     pub(super) fn search_key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = &event.keystroke.modifiers;
-        if event.is_held || event.keystroke.key != "k" || modifiers.alt || modifiers.shift || !(modifiers.platform || modifiers.control) {
+        let key = event.keystroke.key.as_str();
+        let local_find = key == "f" && self.is_library_home();
+        if event.is_held || (key != "k" && !local_find) || modifiers.alt || modifiers.shift || !(modifiers.platform || modifiers.control) {
             return;
         }
         let Some(field) = self.visible_search() else { return };
