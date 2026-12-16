@@ -470,8 +470,26 @@ pub(crate) struct RetainedApp {
     _subscription: Subscription,
     _observation: Subscription,
     _paper_split: Option<Subscription>,
+    _paper_observation: Option<Subscription>,
 }
 impl Workbench {
+    pub(crate) fn paper_home_active(&self, cx: &App) -> bool {
+        let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() else {
+            return false;
+        };
+        if name != "paper-agent"
+            || (self.navigation.pane_layout_visible()
+                && self.navigation.pane_layout().is_some_and(|layout| {
+                    matches!(&layout.root, Some(pero_contracts::workspace_panes::PaneNode::Split { .. }))
+                }))
+        {
+            return false;
+        }
+        self.native_app_pages.get(&(name.clone(), panel.clone()))
+            .and_then(|retained| retained.view.read(cx).paper_entity())
+            .is_some_and(|paper| paper.read(cx).is_library_home())
+    }
+
     pub(crate) fn paste_app_text(&self, cx: &App) -> bool {
         #[cfg(not(target_family = "wasm"))]
         {
@@ -792,7 +810,18 @@ impl Workbench {
                 }
             }
         });
-        let paper_split = view.read(cx).paper_entity().map(|paper| {
+        let paper = view.read(cx).paper_entity();
+        let paper_observation = paper.as_ref().map(|paper| {
+            let mut home = paper.read(cx).is_library_home();
+            cx.observe(paper, move |_, paper, cx| {
+                let next = paper.read(cx).is_library_home();
+                if next != home {
+                    home = next;
+                    cx.notify();
+                }
+            })
+        });
+        let paper_split = paper.map(|paper| {
             cx.subscribe(&paper, |this, _, event: &crate::paper_workspace::PaperSplitPersist, cx| {
                 let mut preferences = this.preferences.clone();
                 preferences.paper_workspace = event.0;
@@ -806,6 +835,7 @@ impl Workbench {
                 _subscription: subscription,
                 _observation: observation,
                 _paper_split: paper_split,
+                _paper_observation: paper_observation,
             },
         );
         cx.notify();
