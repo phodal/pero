@@ -435,14 +435,26 @@ impl PaperWorkspace {
                 .track_focus(&self.fisher.review_marker)
                 .on_click(cx.listener(|this, _, window, cx| {
                     if this.fisher.review_open { this.close_fisher_review(window, cx); }
-                    else { this.fisher.review_open = true; cx.notify(); }
+                    else {
+                        this.fisher.review_open = true;
+                        this.fisher.review_marker.focus(window, cx);
+                        cx.notify();
+                    }
                 })))
             .into_any_element())
     }
 
+    pub(crate) fn fisher_review_visible(&self) -> bool {
+        self.fisher.review_open && self.reading.as_ref().is_some_and(|reading| {
+            reading.pdf_page == 4
+                && (reading.view.is_none() || reading.view == Some(ReadingView::Pdf))
+                && reading.pdf.as_ref().is_some_and(|pdf| self.fisher_document(&pdf.file_digest))
+        })
+    }
+
     pub(super) fn fisher_review_tray(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pdf = reading.pdf.as_ref()?;
-        if !self.fisher.review_open || reading.pdf_page != 4 || (reading.view.is_some() && reading.view != Some(ReadingView::Pdf)) || !self.fisher_document(&pdf.file_digest) {
+        if !self.fisher_review_visible() {
             return None;
         }
         let summary = self.chosen_fisher().and_then(|(id, attempt)| {

@@ -403,6 +403,19 @@ impl Render for Workbench {
             layout.chat_width = WorkspaceLayout::dock_width(width - layout.sidebar_width, layout.narrow, &self.preferences.layout);
             layout.content_visible = !layout.narrow;
         }
+        // A contextual Paper tray owns the bottom action area while open. An
+        // explicitly docked chat stays available; only the floating composer yields.
+        #[cfg(all(feature = "native", not(target_family = "wasm")))]
+        if layout.chat == ChatPlacement::Overlay
+            && matches!(self.navigation.current(), Some(WorkspaceItem::App { name, panel })
+                if name == "paper-agent" && panel == "main")
+            && self.native_app_pages.get(&("paper-agent".into(), "main".into()))
+                .and_then(|page| page.view.read(cx).paper_entity())
+                .is_some_and(|paper| paper.read(cx).fisher_review_visible())
+        {
+            layout.chat = ChatPlacement::Hidden;
+            layout.chat_width = 0.;
+        }
         let floating = layout.chat == ChatPlacement::Overlay;
         let compact = floating && layout.dock.composer_only();
         self.chat.update(cx, |chat, cx| if (chat.compact, chat.floating) != (compact, floating) {
