@@ -1744,6 +1744,7 @@
   "paper.home.title": "题名",
   "paper.home.type": "类型",
   "paper.home.link": "链接",
+  "paper.home.reading_status": "阅读状态",
   "paper.home.open": "打开论文",
   "paper.home.research": "研究",
   "paper.home.last_read": "上次读到",

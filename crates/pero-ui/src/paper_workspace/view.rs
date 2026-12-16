@@ -822,7 +822,8 @@ impl PaperWorkspace {
                 .child(if cfg!(target_os = "macos") { "⌘ F" } else { "Ctrl F" }))
         } else { field };
         div().flex().items_center().gap(chrome.geo(SPACE_8)).max_w_full()
-            .child(div().w(px(263.)).min_w(px(150.)).max_w_full().child(search_field(field, chrome).w_full().h(px(35.))))
+            .child(div().w(px(263.)).min_w(px(150.)).max_w_full().child(Styled::h(search_field(field, chrome).w_full(), px(35.))
+                    .border_color(chrome.palette.border.opacity(0.75)).text_size(px(13.))))
             .when(!query.trim().is_empty() && !self.searching, |el| el.child(
                 action_button("paper-search", self.t("paper.search.action"), ActionKind::Ghost, chrome, cx)
                     .on_click(cx.listener(|this, _, _, cx| {

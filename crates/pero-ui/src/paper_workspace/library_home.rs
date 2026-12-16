@@ -10,15 +10,14 @@ use super::{import::ImportMode, reader_session::stored_places};
 use gpui_kit::{
     component::{
         Disableable, Icon,
+        button::{Button, ButtonCustomVariant, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
     },
     prelude::*,
     *,
 };
 use pero_chat_ui::assets::UiIcon;
-use pero_theme::{
-    ActionKind, Chrome, TYPE_CAPTION, action_button, empty_state_icon, segmented_option,
-};
+use pero_theme::{ActionKind, Chrome, TYPE_CAPTION, action_button, segmented_option};
 use std::sync::Arc;
 
 pub(super) struct LibraryThumb {
@@ -96,8 +95,6 @@ impl PaperWorkspace {
     pub(super) fn library_home_nav(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let workspace = cx.entity().downgrade();
-        let collections_workspace = workspace.clone();
-        let refresh_workspace = workspace.clone();
         let research = [
             (WorkspacePlace::Results, self.t("paper.results").to_string()),
             (
@@ -111,6 +108,21 @@ impl PaperWorkspace {
             .iter()
             .map(|bundle| (bundle.id.clone(), bundle.title.clone()))
             .collect::<Vec<_>>();
+        let refresh = self.t("paper.refresh");
+        let selected_fill = if chrome.dark {
+            chrome.palette.accent_soft
+        } else {
+            rgb(0xe6f1f2).into()
+        };
+        let selected_ink = if chrome.dark {
+            chrome.palette.accent_text
+        } else {
+            rgb(0x00696f).into()
+        };
+        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+        let shared_workspace = self.t("nav.research_workspace").to_string();
+        #[cfg(all(feature = "native-shell", target_os = "macos"))]
+        let open_workspace = self.t("paper.library.open_research_workspace");
         div()
             .id("paper-home-nav")
             .flex()
@@ -131,6 +143,13 @@ impl PaperWorkspace {
                     true,
                     chrome,
                     cx,
+                )
+                .custom(
+                    ButtonCustomVariant::new(cx)
+                        .color(selected_fill)
+                        .foreground(selected_ink)
+                        .hover(selected_fill)
+                        .active(selected_fill),
                 )
                 .icon(Icon::default().path(UiIcon::BookOpenText.path()))
                 .on_click(
@@ -160,7 +179,7 @@ impl PaperWorkspace {
                 )
                 .icon(Icon::default().path(UiIcon::FlaskConical.path()))
                 .dropdown_menu(move |menu, _, _| {
-                    research
+                    let menu = research
                         .clone()
                         .into_iter()
                         .fold(menu, |menu, (place, title)| {
@@ -169,37 +188,29 @@ impl PaperWorkspace {
                                 let _ =
                                     workspace.update(cx, |this, cx| this.choose_place(place, cx));
                             }))
-                        })
-                }),
-            )
-            .child(
-                action_button(
-                    "paper-home-more",
-                    self.t("settings.more_actions"),
-                    ActionKind::Ghost,
-                    chrome,
-                    cx,
-                )
-                .icon(Icon::default().path(UiIcon::Dots.path()))
-                .dropdown_menu({
-                    let refresh = self.t("paper.refresh");
-                    move |menu, _, _| {
-                        let workspace = refresh_workspace.clone();
-                        let menu =
-                            menu.item(PopupMenuItem::new(refresh).on_click(move |_, _, cx| {
-                                let _ = workspace.update(cx, |this, cx| this.refresh(cx));
-                            }));
-                        collections.iter().fold(menu, |menu, (id, title)| {
-                            let id = id.clone();
-                            let workspace = collections_workspace.clone();
-                            menu.item(PopupMenuItem::new(title.clone()).on_click(
-                                move |_, _, cx| {
-                                    let _ = workspace
-                                        .update(cx, |this, cx| this.open_bundle(id.clone(), cx));
-                                },
-                            ))
-                        })
-                    }
+                        });
+                    let menu = collections.iter().fold(menu, |menu, (id, title)| {
+                        let workspace = workspace.clone();
+                        let id = id.clone();
+                        menu.item(PopupMenuItem::new(title.clone()).on_click(move |_, _, cx| {
+                            let _ =
+                                workspace.update(cx, |this, cx| this.open_bundle(id.clone(), cx));
+                        }))
+                    });
+                    #[cfg(all(feature = "native-shell", target_os = "macos"))]
+                    let menu = {
+                        let title = shared_workspace.clone();
+                        menu.item(PopupMenuItem::new(open_workspace).on_click(
+                            move |_, window, cx| {
+                                crate::native_shell::open(title.clone(), window, cx);
+                            },
+                        ))
+                    };
+                    let workspace = workspace.clone();
+                    menu.separator()
+                        .item(PopupMenuItem::new(refresh).on_click(move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| this.refresh(cx));
+                        }))
                 }),
             )
             .into_any_element()
@@ -344,10 +355,9 @@ impl PaperWorkspace {
                         ),
                 )
                 .child(
-                    action_button(
+                    library_primary(
                         "paper-home-resume",
                         self.t("paper.home.continue"),
-                        ActionKind::Primary,
                         chrome,
                         cx,
                     )
@@ -376,18 +386,33 @@ impl PaperWorkspace {
             .items_center()
             .justify_center()
             .min_h(px(332.))
-            .pb(px(12.))
+            .gap(px(10.))
+            .p(px(12.))
             .rounded(px(12.))
             .border_1()
             .border_dashed()
             .border_color(chrome.palette.border)
             .bg(chrome.palette.bg.opacity(0.54))
-            .child(empty_state_icon(
-                "icons/file.svg",
-                self.t("paper.home.first_paper"),
-                Some(self.t("paper.home.import_hint").into()),
-                chrome,
-            ))
+            .child(
+                img(first_import_illustration(chrome.dark))
+                    .size(px(64.))
+                    .mb(px(9.)),
+            )
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.t("paper.home.first_paper")),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(chrome.palette.text_muted)
+                    .text_center()
+                    .whitespace_normal()
+                    .mb(px(7.))
+                    .child(self.t("paper.home.import_hint")),
+            )
             .child(
                 div()
                     .flex()
@@ -396,10 +421,9 @@ impl PaperWorkspace {
                     .justify_center()
                     .gap(px(10.))
                     .child(
-                        action_button(
+                        library_primary(
                             "paper-home-choose-pdf",
                             self.t("paper.home.choose_pdf"),
-                            ActionKind::Primary,
                             chrome,
                             cx,
                         )
@@ -429,4 +453,42 @@ impl PaperWorkspace {
             )
             .into_any_element()
     }
+}
+
+/// The reviewed light Paper landing uses one primary action; dark continues to use Workbench contrast tokens.
+fn library_primary(id: &'static str, label: &'static str, chrome: Chrome, cx: &App) -> Button {
+    let action = action_button(id, label, ActionKind::Primary, chrome, cx).h(px(37.));
+    if chrome.dark {
+        return action;
+    }
+    let fill = rgb(0x0a7980).into();
+    action
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(fill)
+                .foreground(rgb(0xffffff).into())
+                .hover(chrome.palette.action_hover)
+                .active(chrome.palette.action_hover),
+        )
+        .border_color(fill)
+}
+
+/// The two-page empty-state illustration intentionally has no focus or action.
+fn first_import_illustration(dark: bool) -> Arc<Image> {
+    use std::sync::OnceLock;
+    static LIGHT: OnceLock<Arc<Image>> = OnceLock::new();
+    static DARK: OnceLock<Arc<Image>> = OnceLock::new();
+    let (cache, back, front, line, glyph) = if dark {
+        (&DARK, "#213b49", "#274551", "#547882", "#7bd0d4")
+    } else {
+        (&LIGHT, "#e7f0f2", "#f4faf9", "#aac5cb", "#267e85")
+    };
+    cache.get_or_init(|| Arc::new(Image::from_bytes(ImageFormat::Svg, format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect x="7" y="3" width="44" height="54" rx="7" fill="{back}" stroke="{line}" transform="rotate(-12 29 30)"/>
+  <g transform="rotate(8 38 34)">
+    <rect x="16" y="7" width="44" height="54" rx="7" fill="{front}" stroke="{line}"/>
+    <path d="M42 20H31a2 2 0 0 0-2 2v22a2 2 0 0 0 2 2h15a2 2 0 0 0 2-2V26Zm0 0v7h6m-9 14V30m-5 5 5-5 5 5" fill="none" stroke="{glyph}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>"#).into_bytes()))).clone()
 }

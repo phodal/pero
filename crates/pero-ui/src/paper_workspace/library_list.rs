@@ -289,7 +289,7 @@ impl PaperWorkspace {
                 div().w(px(112.)).flex_shrink_0().child(
                     action_button(
                         "paper-shelf",
-                        self.t("paper.library.status"),
+                        self.t("paper.home.reading_status"),
                         ActionKind::Ghost,
                         chrome,
                         cx,
