@@ -565,7 +565,7 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
-            .child(self.body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
+            .child(self.paper_body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
             .child(self.figure_panel(cx))
             .child(self.split_drag_layer(viewport_w, viewport_w >= 760. && self.records_open, cx))
     }
@@ -737,45 +737,6 @@ impl PaperWorkspace {
                 )),
         )
         .into_any_element()
-    }
-
-    fn body(&self, beside: bool, search_beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(reading) = &self.reading {
-            return self.reading_with_hits(reading, beside, search_beside, cx);
-        }
-        let content = if let Some(record) = self.record.as_ref().filter(|_| !self.results_keep_list()) {
-            let title = if let Some(report) = &record.report { report.title.clone() }
-                else if let Some(study) = &record.study { study.question.clone() }
-                else { record.title.clone() };
-            let chrome = Chrome::from_app(cx);
-            let back = action_button("paper-back", self.t(if self.return_results { "paper.results" } else { "paper.back" }),
-                ActionKind::Ghost, chrome, cx)
-                .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
-            let header = paper_chrome::paper_page_header("paper-record-heading", title, [back.into_any_element()], chrome);
-            div().flex().flex_col().flex_1().min_h_0().min_w_0().child(header)
-                .child(self.record_body(cx)).into_any_element()
-        } else {
-            let content = if self.is_library_home() && self.loading && self.library.papers.is_empty() && self.error.is_none() {
-                self.library_skeleton(cx)
-            } else {
-                match self.tab {
-                    WorkspaceTab::Library => self.library_body(library_split, cx),
-                    WorkspaceTab::Discover => self.discover_body(cx),
-                    WorkspaceTab::Results => self.results_body(beside, cx),
-                    WorkspaceTab::Programs => self.programs_body(beside, cx),
-                }
-            };
-            if self.is_library_home() || self.comparing {
-                let heading = if self.comparing {
-                    let chrome = Chrome::from_app(cx);
-                    let back = action_button("paper-back", self.t("paper.back"), ActionKind::Ghost, chrome, cx)
-                        .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
-                    paper_chrome::paper_page_header("paper-compare-heading", self.t("paper.compare.title"), [back.into_any_element()], chrome)
-                } else { self.library_home_header(cx) };
-                div().flex().flex_col().flex_1().min_h_0().min_w_0().child(heading).child(content).into_any_element()
-            } else { content }
-        };
-        paper_chrome::paper_page_frame(content, beside, Chrome::from_app(cx))
     }
 
     fn library_body(&self, library_split: bool, cx: &mut Context<Self>) -> AnyElement {

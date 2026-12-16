@@ -2,7 +2,7 @@
 use super::super::model::{WorkspacePlace, WorkspaceTab};
 use super::PaperWorkspace;
 use gpui_kit::{prelude::*, *};
-use pero_theme::Chrome;
+use pero_theme::{ActionKind, Chrome, action_button};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PaperDestination {
@@ -21,6 +21,104 @@ pub(crate) struct PaperSidebarItem {
 }
 
 impl PaperWorkspace {
+    pub(super) fn paper_body(
+        &self,
+        beside: bool,
+        search_beside: bool,
+        library_split: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if let Some(reading) = &self.reading {
+            return self.reading_with_hits(reading, beside, search_beside, cx);
+        }
+        let content =
+            if let Some(record) = self.record.as_ref().filter(|_| !self.results_keep_list()) {
+                let title = if let Some(report) = &record.report {
+                    report.title.clone()
+                } else if let Some(study) = &record.study {
+                    study.question.clone()
+                } else {
+                    record.title.clone()
+                };
+                let chrome = Chrome::from_app(cx);
+                let back = action_button(
+                    "paper-back",
+                    self.t(if self.return_results {
+                        "paper.results"
+                    } else {
+                        "paper.back"
+                    }),
+                    ActionKind::Ghost,
+                    chrome,
+                    cx,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
+                let header = paper_page_header(
+                    "paper-record-heading",
+                    title,
+                    [back.into_any_element()],
+                    chrome,
+                );
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(header)
+                    .child(self.record_body(cx))
+                    .into_any_element()
+            } else {
+                let content = if self.is_library_home()
+                    && self.loading
+                    && self.library.papers.is_empty()
+                    && self.error.is_none()
+                {
+                    self.library_skeleton(cx)
+                } else {
+                    match self.tab {
+                        WorkspaceTab::Library => self.library_body(library_split, cx),
+                        WorkspaceTab::Discover => self.discover_body(cx),
+                        WorkspaceTab::Results => self.results_body(beside, cx),
+                        WorkspaceTab::Programs => self.programs_body(beside, cx),
+                    }
+                };
+                if self.is_library_home() || self.comparing {
+                    let heading = if self.comparing {
+                        let chrome = Chrome::from_app(cx);
+                        let back = action_button(
+                            "paper-back",
+                            self.t("paper.back"),
+                            ActionKind::Ghost,
+                            chrome,
+                            cx,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx)));
+                        paper_page_header(
+                            "paper-compare-heading",
+                            self.t("paper.compare.title"),
+                            [back.into_any_element()],
+                            chrome,
+                        )
+                    } else {
+                        self.library_home_header(cx)
+                    };
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .child(heading)
+                        .child(content)
+                        .into_any_element()
+                } else {
+                    content
+                }
+            };
+        paper_page_frame(content, beside, Chrome::from_app(cx))
+    }
+
     pub(crate) fn sidebar_items(&self) -> Vec<PaperSidebarItem> {
         let active = if let Some(bundle) = &self.bundle {
             PaperDestination::Bundle(bundle.id.clone())
