@@ -250,11 +250,58 @@ impl FisherAttempt {
     }
 }
 
+/// Comparison mode and numeric parameters frozen with a protocol.
+/// The list label is presentation only; the review tray formats from these fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FrozenCriterion {
+    Absolute { tolerance: String },
+    Relative { tolerance: String },
+    Bounds { lower: String, upper: String },
+}
+
+impl FrozenCriterion {
+    fn parse(value: &Value) -> Option<Self> {
+        match value.get("mode").and_then(Value::as_str) {
+            Some("absolute") => {
+                let tolerance = finite_text(value.get("tolerance"));
+                (!tolerance.is_empty()).then_some(Self::Absolute { tolerance })
+            }
+            Some("relative") => {
+                let tolerance = finite_text(value.get("tolerance"));
+                (!tolerance.is_empty()).then_some(Self::Relative { tolerance })
+            }
+            Some("bounds") => {
+                let lower = finite_text(value.get("lower"));
+                let upper = finite_text(value.get("upper"));
+                (!lower.is_empty() && !upper.is_empty()).then_some(Self::Bounds { lower, upper })
+            }
+            _ => None,
+        }
+    }
+
+    /// Existing list-row text. Callers that need the mode use the enum, not this string.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Absolute { tolerance } => format!("absolute · {tolerance}"),
+            Self::Relative { tolerance } => format!("relative · {tolerance}"),
+            Self::Bounds { lower, upper } => format!("{lower}…{upper}"),
+        }
+    }
+
+    pub(crate) fn review_text(&self, absolute: &str, relative: &str, bounds: &str) -> String {
+        match self {
+            Self::Absolute { tolerance } => format!("{absolute} ≤ {tolerance} cm²"),
+            Self::Relative { tolerance } => format!("{relative} ≤ {tolerance}"),
+            Self::Bounds { lower, upper } => format!("{bounds} {lower}…{upper}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FisherItem {
     pub id: String,
     pub spec_id: String,
-    pub comparison: String,
+    pub comparison: FrozenCriterion,
     pub attempts: Vec<FisherAttempt>,
 }
 
@@ -305,10 +352,7 @@ fn fisher_item(value: &Value) -> Option<FisherItem> {
         Some(_) => return None,
         None => id.to_string(),
     };
-    let comparison = value.get("spec").and_then(|spec| spec.get("comparison")).map(comparison_label).unwrap_or_default();
-    if comparison.is_empty() {
-        return None;
-    }
+    let comparison = value.get("spec").and_then(|spec| spec.get("comparison")).and_then(FrozenCriterion::parse)?;
     let attempts = value
         .get("attempts")
         .and_then(Value::as_array)
@@ -436,19 +480,7 @@ fn finite_entry(value: &str) -> Result<f64, &'static str> {
 }
 
 fn comparison_label(value: &Value) -> String {
-    match value.get("mode").and_then(Value::as_str) {
-        Some("absolute" | "relative") => {
-            let mode = value.get("mode").and_then(Value::as_str).unwrap_or("");
-            let tolerance = finite_text(value.get("tolerance"));
-            if tolerance.is_empty() { String::new() } else { format!("{mode} · {tolerance}") }
-        }
-        Some("bounds") => {
-            let lower = finite_text(value.get("lower"));
-            let upper = finite_text(value.get("upper"));
-            if lower.is_empty() || upper.is_empty() { String::new() } else { format!("{lower}…{upper}") }
-        }
-        _ => String::new(),
-    }
+    FrozenCriterion::parse(value).map(|criterion| criterion.label()).unwrap_or_default()
 }
 
 fn finite_text(value: Option<&Value>) -> String {
@@ -518,7 +550,8 @@ mod tests {
         }).to_string().as_bytes()).unwrap();
         assert_eq!(status.items.len(), 1);
         assert_eq!(status.items[0].spec_id, digest);
-        assert_eq!(status.items[0].comparison, "absolute · 0.00005");
+        assert_eq!(status.items[0].comparison, FrozenCriterion::Absolute { tolerance: "0.00005".into() });
+        assert_eq!(status.items[0].comparison.label(), "absolute · 0.00005");
         assert!(!status.items[0].attempts[0].open);
         assert_eq!(status.items[0].attempts[0].request_id, "req-done");
         assert_eq!(status.items[0].attempts[0].verdict, "REPRODUCED");
@@ -566,6 +599,44 @@ mod tests {
         let bounds = comparison_label(&json!({"mode": "bounds", "lower": 0.0, "upper": 1.0}));
         assert_eq!(bounds, "0…1");
         assert!(comparison_label(&json!({"mode": "absolute", "tolerance": "no"})).is_empty());
+    }
+
+    #[test]
+    fn frozen_criterion_keeps_mode_and_parameters() {
+        let id = "ab".repeat(32);
+        let absolute = "Absolute error";
+        let relative = "Relative error";
+        let bounds = "Actual-value bounds";
+        let cases = [
+            (
+                json!({"mode": "absolute", "tolerance": 0.00005}),
+                FrozenCriterion::Absolute { tolerance: "0.00005".into() },
+                "Absolute error ≤ 0.00005 cm²",
+            ),
+            (
+                json!({"mode": "relative", "tolerance": 0.05}),
+                FrozenCriterion::Relative { tolerance: "0.05".into() },
+                "Relative error ≤ 0.05",
+            ),
+            (
+                json!({"mode": "bounds", "lower": 0.0, "upper": 1.0}),
+                FrozenCriterion::Bounds { lower: "0".into(), upper: "1".into() },
+                "Actual-value bounds 0…1",
+            ),
+        ];
+        for (comparison, expected, review) in cases {
+            assert_eq!(expected.label(), comparison_label(&comparison));
+            let status = parse_fisher_status(json!({
+                "items": [{ "itemId": &id, "spec": { "comparison": &comparison } }]
+            }).to_string().as_bytes()).unwrap();
+            assert_eq!(status.items.len(), 1);
+            assert_eq!(status.items[0].comparison, expected);
+            assert_eq!(status.items[0].comparison.review_text(absolute, relative, bounds), review);
+            assert_eq!(review.contains("cm²"), matches!(status.items[0].comparison, FrozenCriterion::Absolute { .. }));
+        }
+        assert!(parse_fisher_status(json!({
+            "items": [{ "itemId": &id, "spec": { "comparison": { "mode": "bounds", "lower": 0.0 } } }]
+        }).to_string().as_bytes()).unwrap().items.is_empty());
     }
 
     #[test]

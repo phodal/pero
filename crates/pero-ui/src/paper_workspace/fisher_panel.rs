@@ -480,13 +480,11 @@ impl PaperWorkspace {
                         super::super::fisher::FisherComparison::Outside => ("paper.fisher.review_mismatch", chrome.palette.warning),
                         super::super::fisher::FisherComparison::Unknown => ("paper.fisher.not_checked", chrome.palette.text_muted),
                     };
-                    let criterion = if let Some(tolerance) = criterion.strip_prefix("absolute · ") {
-                        format!("{} ≤ {tolerance} cm²", self.t("paper.fisher.absolute"))
-                    } else if let Some(tolerance) = criterion.strip_prefix("relative · ") {
-                        format!("{} ≤ {tolerance}", self.t("paper.fisher.relative"))
-                    } else {
-                        format!("{criterion} cm²")
-                    };
+                    let criterion = criterion.review_text(
+                        self.t("paper.fisher.absolute"),
+                        self.t("paper.fisher.relative"),
+                        self.t("paper.fisher.bounds"),
+                    );
                     tray.child(div().flex().flex_wrap().items_center().gap(px(18.))
                         .child(metric(self.t("paper.fisher.reported"), format!("{} cm²", attempt.reported)))
                         .child(metric(self.t("paper.fisher.actual"), format!("{} cm²", attempt.actual)))
@@ -693,7 +691,7 @@ impl PaperWorkspace {
             let latest = item.attempts.iter().rev().find(|attempt| !attempt.id.is_empty()).map(|attempt| attempt.id.clone());
             let short = item.id.chars().take(12).collect::<String>();
             rows.push(
-                list_row(("paper-fisher-item", index), item.comparison.clone(), Some(SharedString::from(short)), None, self.fisher.item.as_deref() == Some(item.id.as_str()), None, chrome)
+                list_row(("paper-fisher-item", index), item.comparison.label(), Some(SharedString::from(short)), None, self.fisher.item.as_deref() == Some(item.id.as_str()), None, chrome)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.fisher.item = Some(id.clone());
                         this.fisher.attempt = latest.clone();
