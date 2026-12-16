@@ -53,6 +53,7 @@ pub(crate) fn attach(
             #[cfg(target_os = "macos")]
             Some("shared-project-sources") => crate::research_projects::shared_probe::verify(&root, window, cx).await,
             Some("paper-chat") => paper::verify(&root, window, cx).await,
+            Some("paper-navigation") => paper::verify_navigation(&root, window, cx).await,
             Some("docling-origin") => verify_docling_origin(&root,cx).await,
             _ => verify(&root, window, cx).await,
         };

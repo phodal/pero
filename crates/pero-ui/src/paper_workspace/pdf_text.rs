@@ -62,7 +62,7 @@ impl PaperWorkspace {
         }
     }
 
-    pub(super) fn open_pinned_page(&mut self, pin: PinnedPage, cx: &mut Context<Self>) {
+    pub(super) fn open_pinned_page(&mut self, pin: PinnedPage, resume: bool, cx: &mut Context<Self>) {
         self.focus_generation = self.focus_generation.wrapping_add(1);
         let focus = self.focus_generation;
         let read = self.read_generation;
@@ -82,7 +82,16 @@ impl PaperWorkspace {
             let _ = this.update(cx, |this, cx| {
                 if this.read_generation != read || this.focus_generation != focus { return; }
                 match loaded {
-                    Ok(pin) => this.open_verified_pdf(pin, cx),
+                    Ok(pin) => {
+                        this.open_verified_pdf(pin, cx);
+                        if resume {
+                            if let Some(reading) = this.reading.as_mut() {
+                                // The PDF loader restores the locally saved mode, zoom and scroll
+                                // only after verifying the pinned file.
+                                reading.view = None;
+                            }
+                        }
+                    }
                     Err(error) => this.pin_error = Some(error),
                 }
                 cx.notify();

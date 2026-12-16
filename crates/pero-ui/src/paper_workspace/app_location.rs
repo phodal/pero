@@ -60,7 +60,7 @@ impl PaperWorkspace {
     pub(crate) fn open_location(&mut self, location: &str, cx: &mut Context<Self>) {
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),
-            AppPlace::Pinned(pin) => self.open_pinned_page(pin, cx), AppPlace::Citation { report, index } => self.open_report_location(report, ReportLocate::Index(index), cx), AppPlace::Passage { report, passage } => self.open_report_location(report, ReportLocate::Passage(passage), cx), AppPlace::Fisher { item, attempt, receipt } => self.open_fisher_receipt(item, attempt, receipt, cx),
+            AppPlace::Pinned(pin) => self.open_pinned_page(pin, false, cx), AppPlace::Citation { report, index } => self.open_report_location(report, ReportLocate::Index(index), cx), AppPlace::Passage { report, passage } => self.open_report_location(report, ReportLocate::Passage(passage), cx), AppPlace::Fisher { item, attempt, receipt } => self.open_fisher_receipt(item, attempt, receipt, cx),
             AppPlace::Study(id) => { self.tab = WorkspaceTab::Programs; self.open_study(id, self.t("paper.loading").to_string(), cx); }
             AppPlace::Figure { archive, member } => self.open_figure(archive, member, cx),
             AppPlace::InvalidPinnedPage => {

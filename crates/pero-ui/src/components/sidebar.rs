@@ -36,6 +36,8 @@ pub(crate) struct AppShortcut {
     pub badge: Option<String>,
     pub placement: crate::apps::AppPlacement,
     pub name: String, pub panel: String, pub label: String, pub icon: String, pub active: bool,
+    pub destinations: Vec<AnyElement>,
+    pub destinations_expanded: Option<bool>,
 }
 pub(crate) struct SidebarProps<'a> {
     pub shortcut_bounds: &'a crate::view_bounds::ViewBounds,
@@ -80,6 +82,7 @@ pub(crate) enum SidebarAction {
     AllTasks,
     OpenFolder,
     ToggleProjects,
+    TogglePaperDestinations,
     NewProject,
     OpenApp { name: String, panel: String },
     OpenEnvironment { name: String, panel: String },
@@ -457,7 +460,23 @@ pub(crate) fn sidebar(ui: Ui<'_>, width: f32, props: SidebarProps<'_>, settings:
                     pero_theme::sidebar_row(("sidebar-app", index), app.label, None, app.badge.map(Into::into), app.active, pero_theme::RowLevel::Nav,
                         Some(Icon::default().path(app.icon).into_any_element()), chrome, cx, click(&on_action, action)).into_any_element()
                 };
-                div().relative().w_full().flex().justify_center().child(element).child(props.shortcut_bounds.probe(app.name))
+                let shortcut = div().relative().w_full().flex().items_center().justify_center()
+                    .when(app.destinations_expanded.is_some(), |row| {
+                        row.rounded(chrome.geo(pero_theme::RADIUS_SELECTION)).bg(chrome.navigation_selected())
+                    })
+                    .child(div().min_w_0().flex().justify_center().when(!collapsed, |row| row.flex_1()).child(element))
+                    .when_some(app.destinations_expanded, |row, expanded| {
+                        let label = ui.t(if expanded { "paper.sidebar.collapse" } else { "paper.sidebar.expand" });
+                        let icon = if expanded { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" };
+                        row.child(div().relative().flex_shrink_0().child(
+                            pero_theme::ghost_icon_button("paper-sidebar-toggle", chrome, cx)
+                                .icon(Icon::default().path(icon)).aria_expanded(expanded)
+                                .tooltip(label).accessibility_label(label)
+                                .on_click(click(&on_action, SidebarAction::TogglePaperDestinations)),
+                        ).child(props.shortcut_bounds.probe("paper-sidebar-toggle".into())))
+                    })
+                    .child(props.shortcut_bounds.probe(app.name));
+                div().w_full().flex().flex_col().child(shortcut).children(app.destinations)
             }).collect::<Vec<_>>();
     let projects = props.projects.into_iter().map(|project| {
         let selected = props.active_project == Some(project.key.as_str());
