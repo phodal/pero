@@ -1,7 +1,7 @@
 // Native Workbench sidebar and Paper destination smoke. No provider, model,
 // seeded user data or outbound literature search is used by the probe.
 import { spawn, execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
@@ -16,6 +16,11 @@ try {
   await mkdir(out, { recursive: true });
   await copyFile(resolve(root, process.env.PERO_NATIVE_PAPER_BINARY || resolve(target, 'debug/pero-native')), binary);
   const host = resolve(root, process.env.PERO_NATIVE_HOST || resolve(target, 'debug/pero-host'));
+  const builtinApps = resolve(root, process.env.PERO_BUILTIN_APPS_ROOT || 'apps');
+  const appEntry = resolve(builtinApps, 'paper-agent/dist/index.html');
+  await access(appEntry).catch(() => {
+    throw new Error(`Missing Paper build: ${appEntry}. Build Paper or set PERO_BUILTIN_APPS_ROOT.`);
+  });
   if (process.platform === 'darwin') execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', binary], { stdio: 'pipe' });
   const data = resolve(temp, 'data');
   const envFile = resolve(temp, 'empty.env');
@@ -29,7 +34,7 @@ try {
     ...process.env,
     PERO_NATIVE_EPHEMERAL_SECRETS: '1', PERO_NATIVE_BUNDLED: '1',
     PERO_NATIVE_HOST: host, PERO_NATIVE_DATA_DIR: data, PERO_ENV_FILE: envFile,
-    PERO_BUILTIN_APPS: 'paper-agent', PERO_REQUIRED_APPS: '', PERO_LOCALE: 'zh-CN',
+    PERO_BUILTIN_APPS_ROOT: builtinApps, PERO_BUILTIN_APPS: 'paper-agent', PERO_REQUIRED_APPS: '', PERO_LOCALE: 'zh-CN',
   };
   let log = '';
   child = spawn(binary, ['--verify-apps', receipt, 'paper-navigation'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
