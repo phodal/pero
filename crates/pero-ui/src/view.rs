@@ -19,6 +19,7 @@ use gpui_kit::{
 use std::rc::Rc;
 
 mod content_corner;
+mod paper_sidebar;
 pub(crate) use content_corner::{at_content_corner, clear_content_corner, note_content_corner};
 
 
@@ -53,6 +54,7 @@ impl Workbench {
         let connectors_enabled = self.apps.entries.iter().any(|app| app.name == "connectors" && app.enabled);
         let apps = self.apps.entries.iter().filter(|app| app.listed_in_sidebar(connectors_enabled)).filter_map(|app| {
             let panel = app.panels.first()?;
+            let (destinations_expanded, destinations) = self.paper_sidebar_shortcut(&app.name, cx);
             Some(sidebar::AppShortcut {
                 badge: self.apps.badges.get(&app.name).map(ToString::to_string),
                 name: app.name.clone(), panel: panel.id.clone(),
@@ -60,11 +62,7 @@ impl Workbench {
                 placement: app.placement(),
                 icon: pero_chat_ui::icon_theme::app_icon(&app.name, pero_theme::UiAppearance::global(cx).dark),
                 active: app.shortcut_selected(current_app.as_deref(), connectors_enabled),
-                destinations: if app.name == "paper-agent" {
-                    self.paper_sidebar_rows(cx)
-                } else {
-                    Vec::new()
-                },
+                destinations_expanded, destinations,
             })
         }).collect();
         let projects = self.project_catalog(cx);
@@ -81,62 +79,6 @@ impl Workbench {
             projects_collapsed: self.projects_collapsed,
             apps, environment, projects, active_project,
         }, settings, actions, cx)
-    }
-
-    #[cfg(not(all(feature = "native", not(target_family = "wasm"))))]
-    fn paper_sidebar_rows(&self, _cx: &mut Context<Self>) -> Vec<AnyElement> {
-        Vec::new()
-    }
-
-    #[cfg(all(feature = "native", not(target_family = "wasm")))]
-    fn paper_sidebar_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        use crate::paper_workspace::PaperDestination;
-        use gpui_kit::component::{Icon, Selectable};
-        use pero_chat_ui::assets::UiIcon;
-        let Some(paper) = self.active_native_paper(cx) else { return Vec::new(); };
-        let items = paper.read(cx).sidebar_items();
-        let collapsed = self.sidebar_collapsed;
-        let chrome = self.ui(cx).chrome();
-        let mut rows = Vec::with_capacity(items.len() + 1);
-        let mut collections_heading = false;
-        for item in items {
-            let (id, icon) = match &item.destination {
-                PaperDestination::Library => ("paper-sidebar-library".into(), UiIcon::BookOpenText),
-                PaperDestination::Discover => ("paper-sidebar-discover".into(), UiIcon::Search),
-                PaperDestination::Results => ("paper-sidebar-results".into(), UiIcon::File),
-                PaperDestination::Programs => ("paper-sidebar-programs".into(), UiIcon::FlaskConical),
-                PaperDestination::Bundle(key) => {
-                    if !collapsed && !collections_heading {
-                        rows.push(div().px(chrome.geo(pero_theme::SPACE_16)).pt(chrome.geo(pero_theme::SPACE_8))
-                            .text_size(chrome.text(pero_theme::TYPE_CAPTION)).text_color(chrome.palette.text_muted)
-                            .child(self.t("paper.nav.collections")).into_any_element());
-                        collections_heading = true;
-                    }
-                    (format!("paper-sidebar-bundle:{key}"), UiIcon::Folder)
-                }
-            };
-            let page = paper.downgrade();
-            let destination = item.destination;
-            let select = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                let _ = page.update(cx, |page, cx| {
-                    page.open_sidebar_destination(destination.clone(), cx)
-                });
-            };
-            let lead = Icon::default().path(icon.path());
-            let row = if collapsed {
-                pero_theme::ghost_icon_button(id.clone(), chrome, cx).selected(item.selected)
-                    .when(item.selected, |button| button.bg(chrome.navigation_selected()))
-                    .icon(lead).tooltip(item.title.clone()).accessibility_label(item.title)
-                    .on_click(select).into_any_element()
-            } else {
-                pero_theme::sidebar_row(id.clone(), item.title, None, None, item.selected,
-                    pero_theme::RowLevel::Sub, Some(lead.into_any_element()), chrome, cx, select)
-                    .into_any_element()
-            };
-            rows.push(div().relative().flex().w_full().justify_center().child(row)
-                .child(self.view_bounds.sidebar.probe(id)).into_any_element());
-        }
-        rows
     }
 
     /// Environment activity stays in the sidebar unless this page already shows it.

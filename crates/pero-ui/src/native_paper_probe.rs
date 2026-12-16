@@ -62,6 +62,7 @@ pub(super) async fn verify_navigation(
     let mut opened = false;
     let mut clicked = false;
     let mut stage = 0;
+    let mut fold_stage = 0;
     let mut observed = Vec::new();
     for _ in 0..400 {
         if !opened {
@@ -92,18 +93,36 @@ pub(super) async fn verify_navigation(
                         clicked = true;
                     }
                 }
-            } else if clicked {
-                if selection.is_none() && bounds["paper-sidebar-library"].is_null() {
-                    return Ok(json!({"passed": true, "visited": observed, "removedOnExit": true}));
+            } else {
+                match fold_stage {
+                    0 => if let Some(pos) = center(&bounds["paper-sidebar-toggle"]) {
+                        window.update(cx, |_, window, cx| click(pos, window, cx))?;
+                        fold_stage = 1;
+                    },
+                    1 if selection.as_ref() == Some(&Place::Library) && bounds["paper-sidebar-library"].is_null() => {
+                        if let Some(pos) = center(&bounds["paper-sidebar-toggle"]) {
+                            window.update(cx, |_, window, cx| click(pos, window, cx))?;
+                            fold_stage = 2;
+                        }
+                    },
+                    2 if selection.as_ref() == Some(&Place::Library) && center(&bounds["paper-sidebar-library"]).is_some() => {
+                        if let Some(pos) = center(&bounds["sessions"]) {
+                            window.update(cx, |_, window, cx| click(pos, window, cx))?;
+                            fold_stage = 3;
+                        }
+                    },
+                    3 if selection.is_none() && bounds["paper-sidebar-library"].is_null()
+                        && bounds["paper-sidebar-toggle"].is_null() => {
+                        return Ok(json!({"passed": true, "visited": observed, "collapseKeepsPage": true,
+                            "expandRestoresDestinations": true, "removedOnExit": true}));
+                    },
+                    _ => {}
                 }
-            } else if let Some(pos) = center(&bounds["sessions"]) {
-                window.update(cx, |_, window, cx| click(pos, window, cx))?;
-                clicked = true;
             }
         }
         cx.background_executor().timer(Duration::from_millis(100)).await;
     }
-    anyhow::bail!("Paper sidebar navigation timed out after routes {observed:?}; click dispatched: {clicked}")
+    anyhow::bail!("Paper sidebar navigation timed out after routes {observed:?}; click dispatched: {clicked}; disclosure stage: {fold_stage}")
 }
 
 pub(super) async fn verify(

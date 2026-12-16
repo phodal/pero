@@ -180,6 +180,7 @@ pub(crate) struct AppCatalog {
     pub removing: Option<String>,
     pub preparation: Option<AppPreparationView>,
     pub project_insights_requested: bool,
+    pub paper_destinations_collapsed: bool,
 }
 
 impl AppCatalog {

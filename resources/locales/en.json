@@ -1743,6 +1743,8 @@
   "paper.discover.matrix_ready": "Comparison updated. Start research to generate a new evidence matrix.",
   "paper.discover.retrieval_details": "Retrieval details",
   "paper.empty": "Add a paper to start reading",
+  "paper.sidebar.collapse": "Collapse Paper navigation",
+  "paper.sidebar.expand": "Expand Paper navigation",
   "paper.home.library": "Library",
   "paper.home.import": "Import papers",
   "paper.home.all": "All papers",

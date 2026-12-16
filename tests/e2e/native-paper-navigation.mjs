@@ -51,6 +51,8 @@ try {
   const result = JSON.parse(await readFile(receipt, 'utf8'));
   assert.equal(result.passed, true, JSON.stringify(result));
   assert.equal(result.removedOnExit, true);
+  assert.equal(result.collapseKeepsPage, true);
+  assert.equal(result.expandRestoresDestinations, true);
   assert.deepEqual(result.visited, [
     'paper-sidebar-discover', 'paper-sidebar-results', 'paper-sidebar-programs', 'paper-sidebar-library',
   ]);

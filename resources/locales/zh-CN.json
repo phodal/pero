@@ -1744,6 +1744,8 @@
   "paper.discover.retrieval_details": "检索详情",
   "paper.empty": "添加论文，开始阅读",
   "paper.empty_copy": "添加论文，阅读原文，再把需要比较的材料加入研究。",
+  "paper.sidebar.collapse": "折叠论文导航",
+  "paper.sidebar.expand": "展开论文导航",
   "paper.home.library": "文献库",
   "paper.home.import": "导入文献",
   "paper.home.all": "全部文献",
