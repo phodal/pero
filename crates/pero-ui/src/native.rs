@@ -170,7 +170,7 @@ pub fn run() -> anyhow::Result<()> {
     }
     let connector_probe = std::env::args().nth(1).as_deref() == Some("--verify-connectors");
     let app_probe = connector_probe || std::env::args().nth(1).as_deref() == Some("--verify-apps");
-    let visible_app_probe = app_probe && matches!(std::env::args().nth(3).as_deref(), Some("paper-chat" | "computer" | "browser" | "cloud-browser" | "appshot"));
+    let visible_app_probe = app_probe && matches!(std::env::args().nth(3).as_deref(), Some("paper-chat" | "paper-navigation" | "computer" | "browser" | "cloud-browser" | "appshot"));
     #[cfg(all(target_os = "macos", feature = "native-probe"))]
     let physical_appshot_probe = app_probe && std::env::args().nth(3).as_deref() == Some("appshot")
         && std::env::var("PERO_NATIVE_APPSHOT_PHYSICAL").as_deref() == Ok("1");

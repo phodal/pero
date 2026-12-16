@@ -17,7 +17,7 @@ impl PaperWorkspace {
         let page = reading.pdf_page;
         let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
         let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
-        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, None) else { return };
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, None, Some(&reading.id)) else { return };
         self.note_place_saved(keep_places(&bytes));
     }
 
@@ -71,7 +71,7 @@ impl PaperWorkspace {
         let page = reading.pdf_page;
         let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
         let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
-        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, Some(x), None) else { return };
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, text, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, Some(x), None, Some(&reading.id)) else { return };
         self.note_place_saved(keep_places(&bytes));
     }
 
@@ -85,7 +85,7 @@ impl PaperWorkspace {
         let page = reading.pdf_page;
         let selection = reading.focus_span.filter(|span| span.0 == page && span.2 > span.1).map(|span| (span.1, span.2));
         let page_text_len = pdf.pages.iter().find(|item| item.number == page).map(|item| item.text.chars().count()).unwrap_or(0);
-        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, false, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, Some(y)) else { return };
+        let Some(bytes) = remember_places(&stored_places(), &pdf.id, &pdf.file_digest, page, reading.pdf_zoom, false, u32::try_from(pdf.pages.len()).unwrap_or(0), selection, page_text_len, None, Some(y), Some(&reading.id)) else { return };
         self.note_place_saved(keep_places(&bytes));
     }
 
@@ -142,7 +142,7 @@ impl PaperWorkspace {
     }
 }
 
-fn stored_places() -> Vec<u8> {
+pub(super) fn stored_places() -> Vec<u8> {
     let Some(path) = crate::native::native_data_dir().map(|dir| dir.join("paper-agent-reader.json")) else {
         return Vec::new();
     };

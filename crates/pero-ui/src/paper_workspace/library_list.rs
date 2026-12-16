@@ -1,11 +1,21 @@
 //! Saved library rows: title and authors, source, and reading status.
-use super::super::model::{author_line, can_select, kept_selection, shelf_count, shelf_counts, shown_workspace_place, status_key, PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspacePlace, WorkspaceTab};
+use super::super::model::{
+    PaperRow, PaperSort, ShelfFilter, ShelfStatus, WorkspacePlace, WorkspaceTab, author_line,
+    can_select, content_kind_key, kept_selection, shelf_count, shelf_counts, status_key,
+};
 use super::PaperWorkspace;
-use gpui_kit::{component::{checkbox::Checkbox, menu::{DropdownMenu, PopupMenuItem}, Disableable, *}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state_icon, list_row};
-
-/// Status label plus its icon. 88px clips "Reviewed" / "To read" once the icon is included.
-const STATUS_COLUMN: f32 = 144.;
+use gpui_kit::{
+    component::{
+        menu::{DropdownMenu, PopupMenuItem},
+        *,
+    },
+    prelude::*,
+    *,
+};
+use pero_chat_ui::assets::UiIcon;
+use pero_theme::{
+    ActionKind, Chrome, action_button, empty_state_icon, ghost_icon_button, list_surface,
+};
 
 impl PaperWorkspace {
     pub(super) fn choose_place(&mut self, place: WorkspacePlace, cx: &mut Context<Self>) {
@@ -28,138 +38,163 @@ impl PaperWorkspace {
         }
     }
 
-    pub(super) fn workspace_nav(&self, beside: bool, cx: &mut Context<Self>) -> AnyElement {
-        let counts = shelf_counts(&self.library.papers, &self.shelf);
-        let current = shown_workspace_place(self.tab, self.filter);
-        let chrome = Chrome::from_app(cx);
-        let destinations = [
-            (WorkspacePlace::Library, "paper.library", shelf_count(ShelfFilter::All, counts)),
-            (WorkspacePlace::Discover, "paper.discover", None),
-            (WorkspacePlace::Results, "paper.results", None),
-            (WorkspacePlace::Programs, "paper.programs", None),
-        ];
-        let shelves = [
-            (WorkspacePlace::Reading, "paper.status.reading", shelf_count(ShelfFilter::Status(ShelfStatus::Reading), counts)),
-            (WorkspacePlace::ToRead, "paper.status.to_read", shelf_count(ShelfFilter::Status(ShelfStatus::ToRead), counts)),
-        ];
-        let destination_count = destinations.len();
-        let open_bundle = self.bundle.as_ref().map(|open| open.id.clone());
-        let bundles: Vec<(String, String)> = self.library.bundles.iter().map(|bundle| (bundle.id.clone(), bundle.title.clone())).collect();
-        div()
-            .id("paper-workspace-nav")
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .gap(chrome.geo(SPACE_4))
-            .p(chrome.geo(SPACE_8))
-            .when(beside, |el| el.w(px(220.)).h_full().border_r_1().border_color(chrome.palette.border))
-            .when(!beside, |el| el.border_b_1().border_color(chrome.palette.border))
-            .children(destinations.into_iter().enumerate().map(|(index, (place, key, count))| {
-                list_row(("paper-nav", index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place) && open_bundle.is_none(), None, chrome)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_place(place, cx)))
-            }))
-            .child(
-                div()
-                    .mt(chrome.geo(SPACE_8))
-                    .px(chrome.geo(SPACE_12))
-                    .text_size(chrome.text(TYPE_CAPTION))
-                    .text_color(chrome.palette.text_muted)
-                    .child(self.t("paper.nav.papers")),
-            )
-            .children(shelves.into_iter().enumerate().map(|(index, (place, key, count))| {
-                list_row(("paper-nav", destination_count + index), self.t(key), None, count.map(|count| count.to_string().into()), current == Some(place) && open_bundle.is_none(), None, chrome)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_place(place, cx)))
-            }))
-            .when(!bundles.is_empty(), |el| {
-                el.child(
-                    div()
-                        .mt(chrome.geo(SPACE_8))
-                        .px(chrome.geo(SPACE_12))
-                        .text_size(chrome.text(TYPE_CAPTION))
-                        .text_color(chrome.palette.text_muted)
-                        .child(self.t("paper.nav.collections")),
+    pub(super) fn paper_list(
+        &self,
+        rows: &[PaperRow<'_>],
+        preview: Option<&str>,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let rendered_rows = rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                self.library_row(
+                    i,
+                    row,
+                    preview == Some(row.paper.id.as_str()),
+                    compact,
+                    i + 1 < rows.len(),
+                    cx,
                 )
-                .children(bundles.into_iter().enumerate().map(|(index, (id, title))| {
-                    let selected = open_bundle.as_deref() == Some(id.as_str());
-                    list_row(("paper-nav-bundle", index), title, None, None, selected, None, chrome)
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_bundle(id.clone(), cx)))
-                }))
             })
-            .into_any_element()
-    }
-
-    pub(super) fn paper_list(&self, rows: &[PaperRow<'_>], preview: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = kept_selection(&self.selected, &self.library.papers);
+            .collect::<Vec<_>>();
+        let search = self.library_search_control(cx);
+        let chrome = Chrome::from_app(cx);
         let workspace = cx.entity().downgrade();
+        let chosen = kept_selection(&self.selected, &self.library.papers);
         let counts = shelf_counts(&self.library.papers, &self.shelf);
         let shelf = [
             (ShelfFilter::All, "paper.filter.all"),
-            (ShelfFilter::Status(ShelfStatus::Reading), "paper.status.reading"),
-            (ShelfFilter::Status(ShelfStatus::ToRead), "paper.status.to_read"),
-            (ShelfFilter::Status(ShelfStatus::Reviewed), "paper.status.reviewed"),
-        ].map(|(filter, key)| {
+            (
+                ShelfFilter::Status(ShelfStatus::Reading),
+                "paper.status.reading",
+            ),
+            (
+                ShelfFilter::Status(ShelfStatus::ToRead),
+                "paper.status.to_read",
+            ),
+            (
+                ShelfFilter::Status(ShelfStatus::Reviewed),
+                "paper.status.reviewed",
+            ),
+        ]
+        .map(|(filter, key)| {
             let label = self.t(key);
-            let label = match shelf_count(filter, counts) {
-                Some(count) => format!("{label} ({count})"),
-                None => label.to_string(),
-            };
-            (filter, label)
+            (
+                filter,
+                shelf_count(filter, counts)
+                    .map_or_else(|| label.to_string(), |n| format!("{label} ({n})")),
+            )
         });
         let orders = [
             (PaperSort::Recent, self.t("paper.sort.recent").to_string()),
             (PaperSort::Title, self.t("paper.sort.title").to_string()),
         ];
-        let shelf_label = shelf.iter().find(|(filter, _)| *filter == self.filter).map(|(_, label)| label.clone()).unwrap_or_default();
-        let order_label = orders.iter().find(|(sort, _)| *sort == self.sort).map(|(_, label)| label.clone()).unwrap_or_default();
+        let order_label = orders
+            .iter()
+            .find(|(sort, _)| *sort == self.sort)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_default();
         let current_filter = self.filter;
         let current_sort = self.sort;
-        let shelf_workspace = workspace.clone();
-        let shelf_choices = shelf.clone();
-        let order_choices = orders.clone();
-        let listed: Vec<_> = rows.iter().enumerate().map(|(index, row)| self.library_row(index, row, preview, cx)).collect();
-        let empty_library = self.t("paper.empty").to_string();
-        let empty_copy = self.t("paper.empty_copy").to_string();
-        let empty_filter = self.t("paper.empty_filter").to_string();
-        let selected_label = self.t("paper.library.selected").to_string();
-        let clear_label = self.t("paper.library.clear").to_string();
-        let has_papers = !self.library.papers.is_empty();
-        let chrome = Chrome::from_app(cx);
-        let find_more = action_button("paper-find-more", self.t("paper.library.find"), ActionKind::Ghost, chrome, cx)
-            .on_click(cx.listener(|this, _, _, cx| this.select_tab(WorkspaceTab::Discover, cx)));
-        let empty_add = action_button("paper-empty-add", self.t("paper.import.heading"), ActionKind::Primary, chrome, cx)
-            .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Plus.path()))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.enter_import(cx);
-                this.import_mode = super::import::ImportMode::Find;
-                this.tab = WorkspaceTab::Library;
-                this.import_error = None;
-                cx.notify();
-            }));
+        let sort_workspace = workspace.clone();
+        let displayed_count = self
+            .t("paper.home.count")
+            .replace("{n}", &rows.len().to_string());
         let toolbar = div()
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(chrome.geo(SPACE_12))
-            .child(action_button("paper-shelf", shelf_label, ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
-                shelf_choices.clone().into_iter().fold(menu, |menu, (filter, label)| {
-                    let workspace = shelf_workspace.clone();
-                    menu.item(PopupMenuItem::new(label).checked(filter == current_filter).on_click(move |_, _, cx| {
-                        let _ = workspace.update(cx, |this, cx| { this.filter = filter; cx.notify(); });
-                    }))
-                })
-            }))
+            .min_h(px(38.))
+            .gap(px(10.))
+            .mb(px(13.))
+            .child(
+                div()
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.t("paper.home.all")),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(chrome.palette.text_muted)
+                    .child(displayed_count),
+            )
             .child(div().flex_1())
-            .child(action_button("paper-order", order_label, ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
-                order_choices.clone().into_iter().fold(menu, |menu, (sort, label)| {
-                    let workspace = workspace.clone();
-                    menu.item(PopupMenuItem::new(label).checked(sort == current_sort).on_click(move |_, _, cx| {
-                        let _ = workspace.update(cx, |this, cx| { this.sort = sort; cx.notify(); });
-                    }))
-                })
-            }));
-        let head = self.library_head(chrome);
+            .child(search)
+            .child(
+                action_button("paper-order", order_label, ActionKind::Ghost, chrome, cx)
+                    .h(px(35.))
+                    .border_color(chrome.palette.border.opacity(0.75))
+                    .icon(Icon::default().path(UiIcon::SortDescending.path()))
+                    .dropdown_menu(move |menu, _, _| {
+                        orders
+                            .clone()
+                            .into_iter()
+                            .fold(menu, |menu, (sort, label)| {
+                                let workspace = sort_workspace.clone();
+                                menu.item(
+                                    PopupMenuItem::new(label)
+                                        .checked(sort == current_sort)
+                                        .on_click(move |_, _, cx| {
+                                            let _ = workspace.update(cx, |this, cx| {
+                                                this.sort = sort;
+                                                cx.notify();
+                                            });
+                                        }),
+                                )
+                            })
+                    }),
+            );
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .px(px(15.))
+            .h(px(34.))
+            .bg(chrome.palette.surface_muted.opacity(0.65))
+            .border_b_1()
+            .border_color(chrome.palette.border.opacity(0.52))
+            .text_size(px(12.))
+            .text_color(chrome.palette.text_muted)
+            .child(div().flex_1().child(self.t("paper.home.title")))
+            .when(!compact, |el| {
+                el.child(div().w(px(82.)).child(self.t("paper.home.type")))
+            })
+            .child(
+                div().w(px(112.)).flex_shrink_0().child(
+                    action_button(
+                        "paper-shelf",
+                        self.t("paper.home.reading_status"),
+                        ActionKind::Ghost,
+                        chrome,
+                        cx,
+                    )
+                    .h(px(30.))
+                    .px_0()
+                    .icon(Icon::default().path(UiIcon::ChevronDown.path()))
+                    .dropdown_menu(move |menu, _, _| {
+                        shelf
+                            .clone()
+                            .into_iter()
+                            .fold(menu, |menu, (filter, label)| {
+                                let workspace = workspace.clone();
+                                menu.item(
+                                    PopupMenuItem::new(label)
+                                        .checked(filter == current_filter)
+                                        .on_click(move |_, _, cx| {
+                                            let _ = workspace.update(cx, |this, cx| {
+                                                this.filter = filter;
+                                                cx.notify();
+                                            });
+                                        }),
+                                )
+                            })
+                    }),
+                ),
+            )
+            .child(div().w(px(32.)).flex_shrink_0());
         div()
             .id("paper-list")
             .flex()
@@ -168,125 +203,237 @@ impl PaperWorkspace {
             .min_h_0()
             .min_w_0()
             .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
-            .pb(chrome.geo(SPACE_16))
-            .gap(chrome.geo(SPACE_8))
-            .when(!has_papers, |el| {
-                el.child(empty_state_icon(
-                    "icons/file.svg",
-                    empty_library,
-                    Some(SharedString::from(empty_copy)),
-                    chrome,
-                ))
-                .child(empty_add)
-            })
-            .when(has_papers, |el| {
-                el.child(toolbar)
-                    .child(head)
-                    .when(listed.is_empty(), |table| {
-                        table.child(empty_state_icon("icons/search.svg", empty_filter, None, chrome))
-                    })
-                    .children(listed)
-            })
+            .pb(px(16.))
+            .child(toolbar)
             .when(!chosen.is_empty(), |el| {
-                let count = chosen.len().to_string();
-                el.child(list_row(
-                    "paper-selection",
-                    selected_label,
-                    Some(SharedString::from(count)),
-                    None,
-                    false,
-                    Some(
-                        action_button("paper-selection-clear", clear_label, ActionKind::Ghost, chrome, cx)
-                            .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx)))
-                            .into_any_element(),
-                    ),
-                    chrome,
-                ))
+                el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .pb(px(8.))
+                        .child(format!(
+                            "{} {}",
+                            self.t("paper.library.selected"),
+                            chosen.len()
+                        ))
+                        .child(
+                            action_button(
+                                "paper-selection-clear",
+                                self.t("paper.library.clear"),
+                                ActionKind::Ghost,
+                                chrome,
+                                cx,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx))),
+                        )
+                        .when(chosen.len() >= 2, |el| {
+                            el.child(
+                                action_button(
+                                    "paper-compare-open",
+                                    self.t("paper.compare.title"),
+                                    ActionKind::Ghost,
+                                    chrome,
+                                    cx,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.comparing = true;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        }),
+                )
             })
-            .when(has_papers, |el| el.child(find_more))
+            .child(
+                list_surface(chrome)
+                    .child(head)
+                    .when(rows.is_empty(), |el| {
+                        el.child(empty_state_icon(
+                            "icons/search.svg",
+                            self.t("paper.empty_filter"),
+                            None,
+                            chrome,
+                        ))
+                    })
+                    .children(rendered_rows),
+            )
             .into_any_element()
     }
 
-    fn library_head(&self, chrome: Chrome) -> AnyElement {
-        let muted = chrome.palette.text_muted;
-        div()
-            .flex()
-            .items_center()
-            .gap(chrome.geo(SPACE_12))
-            .px(chrome.geo(SPACE_8))
-            .text_size(chrome.text(TYPE_CAPTION))
-            .text_color(muted)
-            .child(div().w(px(28.)))
-            .child(div().flex_1().child(self.t("paper.library.column")))
-            .child(div().w(px(120.)).child(self.t("paper.library.source")))
-            .child(div().w(px(STATUS_COLUMN)).flex_shrink_0().child(self.t("paper.library.status")))
-            .into_any_element()
-    }
-
-    fn library_row(&self, index: usize, row: &PaperRow<'_>, preview: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+    fn library_row(
+        &self,
+        index: usize,
+        row: &PaperRow<'_>,
+        current: bool,
+        compact: bool,
+        divider: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let id = row.paper.id.clone();
+        let click_id = id.clone();
         let open_id = id.clone();
         let status_id = id.clone();
         let compare_id = id.clone();
-        let current = preview == Some(row.paper.id.as_str());
-        let compared = self.selected.iter().any(|item| item == &row.paper.id);
+        let compared = self.selected.iter().any(|item| item == &id);
+        let compare_available = can_select(&self.selected, &id);
+        let workspace = cx.entity().downgrade();
         let authors = author_line(&row.paper.authors, self.t("paper.authors.et_al"));
-        let source = self.source_label(&row.paper.source);
+        let is_pdf = row.paper.has_cached_pdf
+            || row.paper.source == "local-pdf"
+            || row.paper.pdf_url.is_some();
+        let kind = if is_pdf {
+            "PDF"
+        } else if row.paper.url.starts_with("https://") {
+            self.t("paper.home.link")
+        } else {
+            self.t(content_kind_key(
+                row.paper.resource_kind.as_deref(),
+                &row.paper.content_kind,
+            ))
+        };
+        let compare = self.t("paper.compare.select");
+        let open = self.t("paper.home.open");
         div()
             .id(("paper-row", index))
             .flex()
             .items_center()
-            .gap(chrome.geo(SPACE_12))
-            .min_h(px(60.))
-            .px(chrome.geo(SPACE_8))
-            .border_b_1()
-            .border_color(chrome.palette.border)
-            .rounded(px(5.))
-            .when(current, |row| row.bg(chrome.navigation_selected()))
-            .when(!current, |row| {
-                let hover_fill = chrome.palette.surface_hover;
-                row.hover(move |row| row.bg(hover_fill))
+            .gap(px(12.))
+            .min_h(px(62.))
+            .px(px(15.))
+            .py(px(6.))
+            .when(divider, |el| {
+                el.border_b_1()
+                    .border_color(chrome.palette.border.opacity(0.48))
+            })
+            .when(current, |el| el.bg(chrome.navigation_selected()))
+            .when(!current, |el| {
+                let wash = chrome.palette.surface_hover;
+                el.hover(move |el| el.bg(wash))
             })
             .cursor_pointer()
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                this.preview = Some(id.clone());
-                if event.click_count() > 1 { this.open_saved_paper(open_id.clone(), cx); } else { cx.notify(); }
+                if event.click_count() > 1 {
+                    this.open_saved_paper(click_id.clone(), cx);
+                } else {
+                    this.preview = Some(click_id.clone());
+                    cx.notify();
+                }
             }))
             .child(
-                div().on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.stop_propagation())).child(
-                    Checkbox::new(("paper-compare", index))
-                        .checked(compared)
-                        .disabled(!can_select(&self.selected, &row.paper.id))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.toggle_compare(compare_id.clone(), cx);
-                        })),
-                ),
+                div()
+                    .w(px(31.))
+                    .h(px(35.))
+                    .rounded(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .bg(if is_pdf {
+                        chrome.palette.accent_soft
+                    } else {
+                        chrome.palette.surface_muted
+                    })
+                    .child(
+                        Icon::default()
+                            .path(if is_pdf {
+                                UiIcon::File.path()
+                            } else {
+                                UiIcon::ExternalLink.path()
+                            })
+                            .size(px(17.))
+                            .text_color(chrome.palette.accent_text),
+                    ),
             )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().whitespace_normal().text_size(chrome.text(TYPE_BODY)).font_weight(FontWeight::MEDIUM).child(row.paper.title.clone()))
-                    .when(!authors.is_empty(), |cell| cell.child(div().mt(px(4.)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(authors))),
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_ellipsis()
+                            .child(row.paper.title.clone()),
+                    )
+                    .when(!authors.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(chrome.palette.text_muted)
+                                .text_ellipsis()
+                                .child(authors),
+                        )
+                    }),
             )
-            .child(div().w(px(120.)).text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).whitespace_normal().child(source))
+            .when(!compact, |el| {
+                el.child(
+                    div()
+                        .w(px(82.))
+                        .flex_shrink_0()
+                        .text_size(px(13.))
+                        .text_color(chrome.palette.text_muted)
+                        .child(kind),
+                )
+            })
             .child(
-                div().w(px(STATUS_COLUMN)).flex_shrink_0().child({
-                    let icon = match row.status {
-                        ShelfStatus::ToRead => pero_chat_ui::assets::UiIcon::Clock,
-                        ShelfStatus::Reading => pero_chat_ui::assets::UiIcon::BookOpenText,
-                        ShelfStatus::Reviewed => pero_chat_ui::assets::UiIcon::Check,
-                    };
-                    action_button(("paper-status", index), self.t(status_key(row.status)), ActionKind::Ghost, chrome, cx)
-                        .icon(Icon::default().path(icon.path()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.cycle_preview(&status_id, cx);
-                        }))
-                }),
+                div().w(px(112.)).flex_shrink_0().child(
+                    action_button(
+                        ("paper-status", index),
+                        self.t(status_key(row.status)),
+                        ActionKind::Ghost,
+                        chrome,
+                        cx,
+                    )
+                    .px_0()
+                    .text_size(px(13.))
+                    .icon(
+                        Icon::default()
+                            .path(if row.status == ShelfStatus::Reading {
+                                UiIcon::CircleFilled.path()
+                            } else {
+                                UiIcon::Clock.path()
+                            })
+                            .size(px(10.)),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.cycle_preview(&status_id, cx);
+                    })),
+                ),
+            )
+            .child(
+                div().w(px(32.)).flex_shrink_0().child(
+                    ghost_icon_button(("paper-row-more", index), chrome, cx)
+                        .icon(Icon::default().path(UiIcon::Dots.path()).size(px(17.)))
+                        .accessibility_label(self.t("settings.more_actions"))
+                        .dropdown_menu(move |menu, _, _| {
+                            let workspace_compare = workspace.clone();
+                            let workspace_open = workspace.clone();
+                            let open_id = open_id.clone();
+                            let compare_id = compare_id.clone();
+                            menu.item(PopupMenuItem::new(open).on_click(move |_, _, cx| {
+                                let _ = workspace_open.update(cx, |this, cx| {
+                                    this.open_saved_paper(open_id.clone(), cx)
+                                });
+                            }))
+                            .item(
+                                PopupMenuItem::new(compare)
+                                    .checked(compared)
+                                    .disabled(!compare_available && !compared)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = workspace_compare.update(cx, |this, cx| {
+                                            this.toggle_compare(compare_id.clone(), cx)
+                                        });
+                                    }),
+                            )
+                        }),
+                ),
             )
             .into_any_element()
     }

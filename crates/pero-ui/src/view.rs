@@ -19,6 +19,7 @@ use gpui_kit::{
 use std::rc::Rc;
 
 mod content_corner;
+mod paper_sidebar;
 pub(crate) use content_corner::{at_content_corner, clear_content_corner, note_content_corner};
 
 
@@ -53,6 +54,7 @@ impl Workbench {
         let connectors_enabled = self.apps.entries.iter().any(|app| app.name == "connectors" && app.enabled);
         let apps = self.apps.entries.iter().filter(|app| app.listed_in_sidebar(connectors_enabled)).filter_map(|app| {
             let panel = app.panels.first()?;
+            let (destinations_expanded, destinations) = self.paper_sidebar_shortcut(&app.name, cx);
             Some(sidebar::AppShortcut {
                 badge: self.apps.badges.get(&app.name).map(ToString::to_string),
                 name: app.name.clone(), panel: panel.id.clone(),
@@ -60,6 +62,7 @@ impl Workbench {
                 placement: app.placement(),
                 icon: pero_chat_ui::icon_theme::app_icon(&app.name, pero_theme::UiAppearance::global(cx).dark),
                 active: app.shortcut_selected(current_app.as_deref(), connectors_enabled),
+                destinations_expanded, destinations,
             })
         }).collect();
         let projects = self.project_catalog(cx);

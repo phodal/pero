@@ -151,6 +151,9 @@ impl Workbench {
                         this.command(serde_json::json!({"action":"remote_select","task_id":null}), cx);
                     }
                     SidebarAction::ToggleProjects => this.projects_collapsed = !this.projects_collapsed,
+                    SidebarAction::TogglePaperDestinations => {
+                        this.apps.paper_destinations_collapsed = !this.apps.paper_destinations_collapsed;
+                    }
                     SidebarAction::NewProject => {
                         this.projects_collapsed = false;
                         this.navigate(WorkbenchPage::Projects, cx);

@@ -1,12 +1,14 @@
 //! Saved paper-resource bundles from the library.
-use super::super::model::{asset_download_targets, bundle_path, open_link, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_compare_choices, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_offset_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, BundleResource, PaperLink, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
+use super::super::model::{asset_download_targets, bundle_path, parse_bundle, parse_pdf_download, parse_source_download, parse_source_comparison, parse_source_files, parse_source_image, parse_source_page, parse_tex_location, source_can_browse, source_file_blocked, source_image_request, source_mark, pdf_compare_choices, pdf_download_request, pdf_download_targets, source_compare_request, source_download_request, source_download_targets, source_list_request, source_offset_request, source_read_request, tex_line_request, tex_locate_path, BundleDetail, PaperRow, PdfAction, PdfDownload, PdfJobStatus, SourceComparison, SourceDownload, SourceFile, SourceJobStatus, SourcePage};
 #[path = "pdf_receipt.rs"]
 mod pdf_receipt;
 #[path = "source_receipt.rs"]
 mod source_receipt;
 use super::PaperWorkspace;
-use gpui_kit::{component::{Disableable, Icon}, prelude::*, *};
-use pero_theme::{ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_BODY, TYPE_CAPTION, action_button, empty_state, feedback, feedback_actions, list_row};
+#[path = "bundle_page.rs"]
+mod bundle_page;
+use gpui_kit::{component::Disableable, prelude::*, *};
+use pero_theme::{Chrome, SPACE_8, action_button, empty_state, feedback, feedback_actions, list_row};
 
 #[derive(Clone)]
 pub(super) struct OpenBundle {
@@ -46,6 +48,8 @@ pub(super) struct OpenBundle {
     pdf_facts: Option<String>,
     source_facts: Option<String>,
     pub(super) asset_facts: Option<String>,
+    files_expanded: Option<bool>,
+    evidence_expanded: bool,
 }
 
 impl PaperWorkspace {
@@ -72,35 +76,21 @@ impl PaperWorkspace {
     }
 
     pub(super) fn saved_library(&self, rows: &[PaperRow], selected: Option<&str>, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
-        let chosen = rows.iter().find(|row| Some(row.paper.id.as_str()) == selected);
-        let inspector = chosen
-            .filter(|_| library_split || self.preview.is_some())
-            .map(|row| self.inspector(row.paper, row.status, library_split, cx));
+        let chosen = self.preview.as_deref().and_then(|id| rows.iter().find(|row| row.paper.id == id));
+        let inspector = chosen.map(|row| self.inspector(row.paper, row.status, library_split, cx));
+        if !library_split {
+            // A stacked split leaves both scrolling panes unreadable on a small window.
+            // The existing Close preview action returns to the catalog.
+            return inspector.unwrap_or_else(|| self.paper_list(rows, selected, false, cx));
+        }
         div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .when(library_split, |el| el.flex_row())
-                    .when(!library_split, |el| el.flex_col())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .when(library_split, |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
-                            .child(self.paper_list(rows, selected, cx)),
-                    )
-                    .when(library_split && inspector.is_some(), |el| el.child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx)))
-                    .children(inspector),
-            )
+            .flex().flex_1().min_h_0().min_w_0().items_stretch()
+            .child(div().flex_1().min_w_0().min_h_0()
+                .when(inspector.is_some(), |el| el.min_w(px(super::layout_split::LIBRARY_LIST_MIN)))
+                .child(self.paper_list(rows, selected, inspector.is_some(), cx)))
+            .when(inspector.is_some(), |el| el.child(div().mx(px(12.)).flex_shrink_0()
+                .child(self.split_handle(super::layout_split::PaperResizeSplit::LibraryInspector, cx))))
+            .children(inspector)
             .into_any_element()
     }
 
@@ -122,7 +112,7 @@ impl PaperWorkspace {
         self.comparing = false;
         self.leave_import(cx);
         self.interrupt_link();
-        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None });
+        self.bundle = Some(OpenBundle { id, generation, detail: None, error: None, downloads: Vec::new(), downloads_error: None, downloads_busy: false, sources: Vec::new(), sources_error: None, assets: Vec::new(), assets_error: None, assets_busy: false, open_files: None, details: Vec::new(), files: Vec::new(), limits: Vec::new(), archive: String::new(), shown: None, notice: String::new(), source_mark: None, file_page: None, preview: None, comparison: None, compared_pdf: None, files_error: None, file_retry: None, files_busy: false, source_batch: sources.clone(), source_queue: sources, pdf_queue: pdfs, asset_queue: assets, clone_revision: 1, clone_ready: Vec::new(), pdf_facts: None, source_facts: None, asset_facts: None, files_expanded: None, evidence_expanded: false });
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
             let loaded = cx
@@ -182,162 +172,6 @@ impl PaperWorkspace {
         let bundle = self.bundle.clone();
         self.open_saved_paper(id, cx);
         self.bundle = bundle;
-    }
-
-    fn bundle_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        let resources = self.bundle.as_ref().and_then(|open| open.detail.clone()).map(|detail| self.bundle_resources(&detail, cx));
-        let downloads = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.pdf_downloads(cx));
-        let sources = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.source_downloads(cx));
-        let files = self.bundle.as_ref().filter(|open| open.open_files.is_some()).map(|_| self.source_files(cx));
-        let assets = self.bundle.as_ref().filter(|open| open.detail.is_some()).map(|_| self.asset_downloads(cx));
-        let chrome = Chrome::from_app(cx);
-        let open = self.bundle.as_ref();
-        div()
-            .id("paper-bundle")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .px(chrome.geo(SPACE_16))
-            .py(chrome.geo(SPACE_12))
-            .gap(chrome.geo(SPACE_8))
-            .when_some(open.and_then(|open| open.error.clone()), |el, error| {
-                el.child(
-                    feedback("paper-bundle-error", self.t("paper.load_failed"), error, pero_theme::FeedbackKind::Error, chrome).child(feedback_actions(
-                        [action_button("paper-bundle-retry", self.t("paper.retry"), pero_theme::ActionKind::Primary, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
-                            let Some(id) = this.bundle.as_ref().map(|open| open.id.clone()) else {
-                                return;
-                            };
-                            this.open_bundle(id, cx);
-                        })).into_any_element()],
-                        chrome,
-                    )),
-                )
-            })
-            .when(open.is_some_and(|open| open.detail.is_none() && open.error.is_none()), |el| el.child(self.t("paper.loading")))
-            .when_some(resources, |el, resources| el.child(resources))
-            .when_some(downloads, |el, downloads| el.child(downloads))
-            .when_some(sources, |el, sources| el.child(sources))
-            .when_some(files, |el, files| el.child(files))
-            .when_some(assets, |el, assets| el.child(assets))
-            .when(open.is_some_and(|open| open.detail.is_some()), |el| el.child(self.source_report_panel(cx)))
-            .into_any_element()
-    }
-
-    fn bundle_resources(&self, detail: &BundleDetail, cx: &mut Context<Self>) -> AnyElement {
-        let bundle_title = detail.title.clone();
-        let rows: Vec<AnyElement> = detail
-            .resources
-            .iter()
-            .enumerate()
-            .map(|(index, resource)| self.bundle_resource(index, resource, &bundle_title, cx))
-            .collect();
-        let chrome = Chrome::from_app(cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .when(!detail.seed_url.is_empty(), |el| {
-                let url = detail.seed_url.clone();
-                el.child(list_row("paper-bundle-seed", self.t("paper.source.url"), Some(SharedString::from(url.clone())), None, false, None, chrome).when(open_link(&url), |row| {
-                    row.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: url.clone() })))
-                }))
-            })
-            .when(detail.resources.is_empty(), |el| el.child(empty_state(self.t("paper.bundle.empty"), None, chrome)))
-            .when(!rows.is_empty(), |el| el.child(div().flex().flex_col().children(rows)))
-            .into_any_element()
-    }
-
-    fn bundle_resource(&self, index: usize, resource: &BundleResource, bundle_title: &str, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.bundle.as_ref().is_some_and(|bundle| bundle.details.iter().any(|id| id == &resource.id));
-        let details = open.then(|| self.resource_facts(index, &resource.fact, None, cx));
-        let offer = self.clone_offer(index, resource, cx);
-        let chrome = Chrome::from_app(cx);
-        let paper_id = resource.paper_id.clone();
-        let resource_id = resource.id.clone();
-        let linked = !paper_id.is_empty();
-        let url = resource.url.clone();
-        let display_title = if !resource.kind_key.is_empty() && (resource.title.is_empty() || resource.title == bundle_title) {
-            self.t(resource.kind_key).to_string()
-        } else {
-            resource.title.clone()
-        };
-        let show_kind = !resource.title.is_empty() && resource.title != bundle_title && !resource.kind_key.is_empty();
-        let status = self.t(if resource.paper_id.is_empty() { "paper.bundle.link" } else { "paper.bundle.saved" });
-        let host = link_host(&url);
-        let icon = bundle_resource_icon(resource.kind_key);
-        let title_row = list_row(("paper-bundle-resource", index), display_title, None, None, false, None, chrome)
-            .when(linked, |row| row.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.open_linked_paper(paper_id.clone(), cx))))
-            .when(!linked && open_link(&url), |row| {
-                let opened = url.clone();
-                row.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| cx.emit(PaperLink { url: opened.clone() })))
-            });
-        div()
-            .py(chrome.geo(SPACE_12))
-            .border_b(px(0.5))
-            .border_color(chrome.palette.border)
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(chrome.geo(SPACE_12))
-                    .min_w_0()
-                    .child(
-                        Icon::default()
-                            .path(icon.path())
-                            .flex_shrink_0()
-                            .text_color(chrome.palette.text_muted),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(chrome.geo(SPACE_4))
-                            .child(title_row)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_x(chrome.geo(SPACE_12))
-                                    .gap_y(chrome.geo(SPACE_4))
-                                    .text_size(chrome.text(TYPE_CAPTION))
-                                    .text_color(chrome.palette.text_muted)
-                                    .when(show_kind, |meta| meta.child(self.t(resource.kind_key)))
-                                    .when(!resource.revision.is_empty(), |meta| meta.child(resource.revision.clone()))
-                                    .when_some(host, |meta, host| meta.child(host)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_size(chrome.text(TYPE_CAPTION))
-                            .text_color(chrome.palette.text_muted)
-                            .child(status),
-                    ),
-            )
-            .child(
-                div()
-                    .pl(px(30.))
-                    .flex()
-                    .flex_col()
-                    .gap(chrome.geo(SPACE_8))
-                    .children(resource.unresolved.iter().enumerate().map(|(warning_index, warning)| {
-                        feedback(("paper-bundle-warning", index * 4 + warning_index), warning.clone(), "", pero_theme::FeedbackKind::Warning, chrome)
-                    }))
-                    .child(
-                        action_button(("paper-resource-details", index), self.t("paper.resource.details"), if open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.toggle_resource_details(resource_id.clone(), true, cx);
-                        })),
-                    )
-                    .when_some(offer, |row, offer| row.child(offer))
-                    .when_some(details, |row, details| row.child(details)),
-            )
-            .into_any_element()
     }
 
     fn load_pdf_status(&mut self, cx: &mut Context<Self>) {
@@ -1059,17 +893,4 @@ fn pdf_action_key(action: PdfAction) -> &'static str {
         PdfAction::Restore => "paper.pdf.restore",
         PdfAction::Cancel => "paper.pdf.cancel",
     }
-}
-
-fn bundle_resource_icon(kind_key: &'static str) -> pero_chat_ui::assets::UiIcon {
-    use pero_chat_ui::assets::UiIcon;
-    match kind_key {
-        "paper.bundle.tex" => UiIcon::FileCode,
-        "paper.bundle.code" => UiIcon::Code,
-        _ => UiIcon::File,
-    }
-}
-
-fn link_host(url: &str) -> Option<String> {
-    url::Url::parse(url).ok().and_then(|parsed| parsed.host_str().map(str::to_string))
 }

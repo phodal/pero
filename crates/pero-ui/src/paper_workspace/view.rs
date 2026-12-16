@@ -53,6 +53,12 @@ mod numeric;
 mod download;
 #[path = "library_list.rs"]
 mod library_list;
+#[path = "library_home.rs"]
+mod library_home;
+#[path = "paper_chrome.rs"]
+mod paper_chrome;
+pub(crate) use paper_chrome::PaperDestination;
+
 #[path = "search_hits.rs"]
 mod search_hits;
 #[path = "saved_text.rs"]
@@ -115,6 +121,8 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     shelf: Shelf,
     filter: ShelfFilter,
     sort: PaperSort,
+    library_thumb: Option<library_home::LibraryThumb>,
+    library_panel_width: f32,
     preview: Option<String>, inspector_pane: InspectorPane, inspector_paper: String,
     author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
@@ -255,6 +263,8 @@ impl PaperWorkspace {
             shelf: pdf_text::stored_shelf(),
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
+            library_thumb: None,
+            library_panel_width: 0.,
             preview: None, inspector_pane: InspectorPane::Overview, inspector_paper: String::new(),
             author_paper: None,
             summary: None,
@@ -469,6 +479,7 @@ impl PaperWorkspace {
         self.comparing = false;
         self.close_evidence(cx);
         self.bundle = None; self.values.layout_mark = None;
+        self.preview = None;
         if tab != WorkspaceTab::Library {
             self.leave_import(cx);
             self.interrupt_link();
@@ -527,14 +538,15 @@ impl Render for PaperWorkspace {
         self.ensure_page_image(cx);
         self.ensure_abstract(cx);
         self.ensure_notes(cx);
+        self.ensure_library_thumb(cx);
         let viewport_w = f32::from(window.viewport_size().width);
         self.sync_split_viewport(viewport_w, cx);
-        let library_split = viewport_w >= layout_split::LIBRARY_SPLIT_COLLAPSE;
+        let library_split = self.reading.is_none() && self.library_split_fits();
         let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
             let chrome = Chrome::from_app(cx);
-            (chrome.palette.accent_soft, chrome.palette.text)
+            (if self.reading.is_some() { chrome.palette.accent_soft } else { chrome.palette.surface }, chrome.palette.text)
         };
         #[cfg(feature = "native-probe")] let bounds_probe = { self.probe_bounds.clear(); Some(self.probe_bounds.probe("workspace".into())) };
         #[cfg(not(feature = "native-probe"))] let bounds_probe = None::<gpui::AnyElement>;
@@ -547,7 +559,7 @@ impl Render for PaperWorkspace {
             .min_w_0()
             .bg(background)
             .text_color(foreground)
-            .child(self.header(window, cx))
+            .when(self.reading.is_some(), |el| el.child(self.header(window, cx)))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 let Some(path) = import::dropped_pdf(paths.paths()) else { return };
                 this.start_pdf_import(path, cx);
@@ -555,7 +567,7 @@ impl Render for PaperWorkspace {
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
             .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
-            .child(self.body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
+            .child(self.paper_body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
             .child(self.figure_panel(cx))
             .child(self.split_drag_layer(viewport_w, viewport_w >= 760. && self.records_open, cx))
     }
@@ -587,16 +599,6 @@ impl PaperWorkspace {
         if let Some(reading) = self.reading.as_ref().filter(|reading| reading.record.is_some()) {
             return self.reading_header(reading, cx);
         }
-        #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        let library_more = if self.tab == WorkspaceTab::Library
-            && !(self.reading.is_some() || (self.record.is_some() && !self.results_keep_list()) || self.comparing || self.bundle.is_some())
-        {
-            Some(self.library_header_more(cx))
-        } else {
-            None
-        };
-        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
-        let library_more: Option<AnyElement> = None;
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -642,11 +644,11 @@ impl PaperWorkspace {
                 .child(action_button("paper-reader-records", self.t("paper.notes.record"), if self.records_open { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).disabled(loading).on_click(cx.listener(|this, _, _, cx| this.toggle_records(cx))))
             })
         })
-        .child(
+        .when(!(self.tab == WorkspaceTab::Library && self.library_loaded && self.library.papers.is_empty() && !self.import_open && !focused), |el| el.child(
             action_button(
                 "paper-add",
                 self.t(if self.import_open { "paper.import.cancel" } else { "paper.import.open" }),
-                if self.import_open { ActionKind::Ghost } else { ActionKind::Primary },
+                if self.import_open || self.tab == WorkspaceTab::Library { ActionKind::Ghost } else { ActionKind::Primary },
                 chrome,
                 cx,
             )
@@ -667,8 +669,7 @@ impl PaperWorkspace {
                 }
                 cx.notify();
             })),
-        )
-        .when_some(library_more, |el, more| el.child(more))
+        ))
         .when(self.selected.len() >= 2 && !focused, |el| {
             el.child(
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
@@ -689,30 +690,6 @@ impl PaperWorkspace {
         library_header("paper-header", title, None, Some(actions.into_any_element()), chrome).into_any_element()
     }
 
-    fn library_header_more(&self, cx: &mut Context<Self>) -> AnyElement {
-        #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        {
-            use gpui_kit::component::menu::PopupMenuItem;
-            let chrome = Chrome::from_app(cx);
-            let workspace_title = self.t("nav.research_workspace").to_string();
-            let open_label = self.t("paper.library.open_research_workspace").to_string();
-            let more_label = self.t("settings.more_actions").to_string();
-            return action_button("paper-library-more", more_label, ActionKind::Ghost, chrome, cx)
-                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Dots.path()))
-                .dropdown_menu(move |menu, _, _| {
-                    menu.item(PopupMenuItem::new(open_label).on_click(move |_, window, cx| {
-                        crate::native_shell::open(workspace_title.clone(), window, cx);
-                    }))
-                })
-                .into_any_element();
-        }
-        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
-        {
-            let _ = cx;
-            div().into_any_element()
-        }
-    }
-
     fn load_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         div().px(chrome.geo(SPACE_16)).child(
@@ -729,48 +706,27 @@ impl PaperWorkspace {
         .into_any_element()
     }
 
-    fn body(&self, beside: bool, search_beside: bool, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(reading) = &self.reading {
-            return self.reading_with_hits(reading, beside, search_beside, cx);
-        }
-        if self.record.is_some() && !self.results_keep_list() {
-            return self.record_body(cx);
-        }
-        if self.loading && self.library.papers.is_empty() && self.error.is_none() {
-            return self.library_skeleton(cx);
-        }
-        let content = match self.tab {
-            WorkspaceTab::Library => self.library_body(library_split, cx),
-            WorkspaceTab::Discover => self.discover_body(cx),
-            WorkspaceTab::Results => self.results_body(beside, cx),
-            WorkspaceTab::Programs => self.programs_body(beside, cx),
-        };
-        let nav = self.workspace_nav(beside, cx);
-        div()
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .when(beside, |el| el.flex_row())
-            .when(!beside, |el| el.flex_col())
-            .child(nav)
-            .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(content))
-            .into_any_element()
-    }
-
     fn library_body(&self, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
         if let Some(screen) = self.library_screen(cx) { return screen; }
         if super::model::library_unavailable(self.library_loaded, self.error.is_some()) { return div().into_any_element(); }
+        if self.library_loaded && self.library.papers.is_empty() && self.hits.is_none() {
+            return self.library_first_import(cx);
+        }
         let rows = paper_rows(&self.library.papers, &self.shelf, self.filter, self.sort);
-        let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref()).or(rows.first());
+        let selected = rows.iter().find(|row| Some(&row.paper.id) == self.preview.as_ref());
         let show_hits = self.hits.is_some(); let hide_papers = super::model::library_search_hides_papers(self.searching, self.search_error.is_some(), show_hits);
+        let resume = if !show_hits && !hide_papers && selected.is_none() {
+            self.library_continue(&rows, cx)
+        } else { None };
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
             .min_w_0()
-            .child(self.search_bar(cx))
+            .children(resume)
+            .when(hide_papers || show_hits, |el| el.child(self.library_search_control(cx)))
+            .children(self.library_search_error(cx))
             .child(if show_hits { self.hit_list(cx) } else if hide_papers { self.search_wait(cx) } else { self.saved_library(&rows, selected.map(|row| row.paper.id.as_str()), library_split, cx) })
             .when(!hide_papers && !show_hits && !self.library.favorites.is_empty(), |el| el.child(self.library_favorites(cx)))
             .into_any_element()
@@ -779,52 +735,53 @@ impl PaperWorkspace {
     fn search_wait(&self, cx: &mut Context<Self>) -> AnyElement { let chrome = Chrome::from_app(cx); let key = super::model::library_search_notice(self.searching); div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).when_some(key, |el, key| el.child(self.t(key))).into_any_element() }
 
     fn search_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let field = self.library_search_control(cx);
+        let error = self.library_search_error(cx);
+        div().flex().flex_col().flex_shrink_0().gap(px(8.)).px(px(16.)).pb(px(8.))
+            .child(field).children(error).into_any_element()
+    }
+
+    fn library_search_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let chrome = Chrome::from_app(cx);
         let query = self.query.read(cx).value().to_string();
-        let retained = search_retained(self.hits.is_some());
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .px(chrome.geo(SPACE_16))
-            .pb(chrome.geo(SPACE_8))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            search_field(Input::new(&self.query).small().cleanable(true), chrome).w_full(),
-                        ),
-                    )
-                    .child(
-                        action_button("paper-search", self.t(if self.searching { "paper.search.loading" } else { "paper.search.action" }), ActionKind::Primary, chrome, cx)
-                            .disabled(self.searching || query.trim().is_empty())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let query = this.query.read(cx).value().to_string();
-                                this.search_saved(query, cx);
-                            })),
-                    ),
-            )
-            .when_some(self.search_error.clone(), |el, error| {
-                el.child(
-                    feedback("paper-search-error", self.t("paper.search.failed"), error, pero_theme::FeedbackKind::Error, chrome)
-                        .when_some(retained, |note, key| note.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
-                        .child(feedback_actions(
-                            [action_button("paper-search-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
-                                .disabled(self.searching || query.trim().is_empty())
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let query = this.query.read(cx).value().to_string();
-                                    this.search_saved(query, cx);
-                                }))
-                                .into_any_element()],
-                            chrome,
-                        )),
-                )
-            })
+        let field = Input::new(&self.query).small().cleanable(true).prefix(
+            Icon::default().path(pero_chat_ui::assets::UiIcon::Search.path()).text_color(chrome.palette.text_muted)
+        );
+        let field = if query.trim().is_empty() && self.is_library_home() {
+            field.suffix(div().text_size(px(11.)).px(px(5.)).py(px(2.)).rounded(px(4.))
+                .border_1().border_color(chrome.palette.border.opacity(0.55))
+                .bg(chrome.palette.bg).text_color(chrome.palette.text_muted)
+                .child(if cfg!(target_os = "macos") { "⌘ F" } else { "Ctrl F" }))
+        } else { field };
+        div().flex().items_center().gap(chrome.geo(SPACE_8)).max_w_full()
+            .child(div().w(px(263.)).min_w(px(150.)).max_w_full().child(Styled::h(search_field(field, chrome).w_full(), px(35.))
+                    .border_color(chrome.palette.border.opacity(0.75)).text_size(px(13.))))
+            .when(!query.trim().is_empty() && !self.searching, |el| el.child(
+                action_button("paper-search", self.t("paper.search.action"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let query = this.query.read(cx).value().to_string();
+                        this.search_saved(query, cx);
+                    })),
+            ))
             .into_any_element()
+    }
+
+    fn library_search_error(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let chrome = Chrome::from_app(cx);
+        let error = self.search_error.clone()?;
+        let query = self.query.read(cx).value().to_string();
+        let retained = search_retained(self.hits.is_some());
+        Some(feedback("paper-search-error", self.t("paper.search.failed"), error, pero_theme::FeedbackKind::Error, chrome)
+            .when_some(retained, |note, key| note.child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t(key))))
+            .child(feedback_actions(
+                [action_button("paper-search-retry", self.t("paper.retry"), ActionKind::Ghost, chrome, cx)
+                    .disabled(self.searching || query.trim().is_empty())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let query = this.query.read(cx).value().to_string();
+                        this.search_saved(query, cx);
+                    })).into_any_element()],
+                chrome,
+            )).into_any_element())
     }
 
     fn inspector(&self, paper: &PaperRecord, status: ShelfStatus, library_split: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -832,9 +789,19 @@ impl PaperWorkspace {
         let sections = self.inspector_sections(paper, cx);
         let tabs = self.inspector_tabs(cx);
         let chrome = Chrome::from_app(cx);
+        #[cfg(feature = "native-probe")]
+        let probe = Some(self.probe_bounds.probe("library-inspector".into()));
+        #[cfg(not(feature = "native-probe"))]
+        let probe = None::<AnyElement>;
         inspector_page("paper-inspector", chrome)
+            .relative().children(probe)
+            .rounded(px(12.))
+            .border_1().border_color(chrome.palette.border.opacity(0.7))
+            .bg(chrome.palette.surface)
+            .p(px(if library_split { 24. } else { 16. }))
             .when(library_split, |el| {
                 el.w(px(self.split.library_inspector))
+                    .max_w(relative(paper_chrome::LIBRARY_INSPECTOR_MAX_FRACTION))
                     .min_w(px(layout_split::LIBRARY_INSPECTOR_MIN))
                     .flex_shrink_0()
             })

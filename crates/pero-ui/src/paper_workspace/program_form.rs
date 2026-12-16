@@ -4,7 +4,7 @@ use super::super::super::model::program_create_request;
 use gpui_kit::component::input::Textarea;
 
 impl PaperWorkspace {
-    pub(super) fn program_form(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn program_form(&self, beside: bool, cx: &mut Context<Self>) -> AnyElement {
         let budget = self.program_budget(cx);
         let papers = self.program_paper_picker(cx);
         let chrome = Chrome::from_app(cx);
@@ -13,42 +13,34 @@ impl PaperWorkspace {
             .flex()
             .flex_col()
             .gap(chrome.geo(SPACE_12))
-            .px(chrome.geo(SPACE_16))
-            .py(chrome.geo(SPACE_12))
-            .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.draft").to_string()))
-            .child(div().whitespace_normal().text_color(chrome.palette.text_muted).child(self.t("paper.program.draft_note").to_string()))
+            .pb(chrome.geo(SPACE_16))
+            .child(div().bg(chrome.palette.surface_muted).rounded(px(10.)).p(chrome.geo(SPACE_16))
+                .child(self.plan_field(self.t("paper.program.question"), Some(self.t("paper.program.question_hint")), &self.programs.question, 64., chrome)))
             .child(
                 div()
                     .flex()
-                    .gap(chrome.geo(SPACE_12))
+                    .gap(chrome.geo(24.)).when(!beside, |el| el.flex_col())
                     .child(
                         div()
-                            .flex_1()
+                            .when(beside, |el| el.flex_1())
                             .min_w_0()
                             .flex()
                             .flex_col()
                             .gap(chrome.geo(SPACE_12))
-                            .child(self.plan_field(
-                                self.t("paper.program.question"),
-                                Some(self.t("paper.program.question_hint")),
-                                &self.programs.question,
-                                120.,
-                                chrome,
-                            ))
                             .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.program.criteria").to_string()))
                             .child(self.plan_field(
                                 self.t("paper.program.scope"),
                                 Some(self.t("paper.program.scope_example")),
                                 &self.programs.scope,
-                                96.,
+                                64.,
                                 chrome,
                             ))
-                            .child(self.plan_field(self.t("paper.program.include"), None, &self.programs.inclusion, 72., chrome))
-                            .child(self.plan_field(self.t("paper.program.exclude"), None, &self.programs.exclusion, 72., chrome)),
+                            .child(self.plan_field(self.t("paper.program.include"), None, &self.programs.inclusion, 64., chrome))
+                            .child(self.plan_field(self.t("paper.program.exclude"), None, &self.programs.exclusion, 64., chrome)),
                     )
                     .child(
                         div()
-                            .flex_1()
+                            .when(beside, |el| el.flex_1())
                             .min_w_0()
                             .flex()
                             .flex_col()
@@ -88,6 +80,7 @@ impl PaperWorkspace {
             })
             .child(
                 action_button("paper-program-save", self.t(if self.programs.saving { "paper.program.saving" } else { "paper.program.save" }), ActionKind::Primary, chrome, cx)
+                    .self_end()
                     .disabled(self.programs.saving || self.programs.seeds.is_empty())
                     .on_click(cx.listener(|this, _, _, cx| this.save_program(cx))),
             )
