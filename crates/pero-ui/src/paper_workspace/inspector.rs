@@ -202,6 +202,7 @@ impl PaperWorkspace {
         let generation = self.notes_generation;
         self.notes = Some(PaperNotes { id: id.clone(), generation, notes: None, pdf_preview: None, page_count: None, missing: false, error: None, busy: true });
         let apps = crate::native::apps();
+        let preview_apps = apps.clone();
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
@@ -245,7 +246,7 @@ impl PaperWorkspace {
             let Some(number) = preview_page(&pdf, &places) else { return; };
             let Some(path) = super::super::pdf_page::pdf_page_image_path(&pdf.document_id, number) else { return; };
             let preview = cx.background_executor().spawn(async move {
-                let bytes = crate::native::apps().app_api("paper-agent", "GET", &path, Vec::new()).ok()?;
+                let bytes = preview_apps.app_api("paper-agent", "GET", &path, Vec::new()).ok()?;
                 let (width, height) = super::super::pdf_page::png_size(&bytes)?;
                 // Bounded PNG validation before GPUI decoding.
                 if width.saturating_mul(height) > 8_000_000 { return None; }
