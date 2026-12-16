@@ -57,7 +57,7 @@ mod library_list;
 mod library_home;
 #[path = "paper_chrome.rs"]
 mod paper_chrome;
-pub(crate) use paper_chrome::{PaperDestination, PaperSidebarItem};
+pub(crate) use paper_chrome::PaperDestination;
 
 #[path = "search_hits.rs"]
 mod search_hits;
@@ -122,6 +122,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     filter: ShelfFilter,
     sort: PaperSort,
     library_thumb: Option<library_home::LibraryThumb>,
+    library_panel_width: f32,
     preview: Option<String>, inspector_pane: InspectorPane, inspector_paper: String,
     author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
@@ -263,6 +264,7 @@ impl PaperWorkspace {
             filter: ShelfFilter::All,
             sort: PaperSort::Recent,
             library_thumb: None,
+            library_panel_width: 0.,
             preview: None, inspector_pane: InspectorPane::Overview, inspector_paper: String::new(),
             author_paper: None,
             summary: None,
@@ -539,7 +541,7 @@ impl Render for PaperWorkspace {
         self.ensure_library_thumb(cx);
         let viewport_w = f32::from(window.viewport_size().width);
         self.sync_split_viewport(viewport_w, cx);
-        let library_split = viewport_w >= layout_split::LIBRARY_SPLIT_COLLAPSE;
+        let library_split = self.reading.is_none() && self.library_split_fits();
         let reading = self.reading.is_some() || (self.record.is_some() && !self.results_keep_list());
         let library_error = (!reading).then(|| self.error.clone()).flatten();
         let (background, foreground) = {
@@ -597,16 +599,6 @@ impl PaperWorkspace {
         if let Some(reading) = self.reading.as_ref().filter(|reading| reading.record.is_some()) {
             return self.reading_header(reading, cx);
         }
-        #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        let library_more = if self.tab == WorkspaceTab::Library
-            && !(self.reading.is_some() || (self.record.is_some() && !self.results_keep_list()) || self.comparing || self.bundle.is_some())
-        {
-            Some(self.library_header_more(cx))
-        } else {
-            None
-        };
-        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
-        let library_more: Option<AnyElement> = None;
         let chrome = Chrome::from_app(cx);
         let title = if self.comparing {
             self.t("paper.compare.title")
@@ -678,7 +670,6 @@ impl PaperWorkspace {
                 cx.notify();
             })),
         ))
-        .when_some(library_more, |el, more| el.child(more))
         .when(self.selected.len() >= 2 && !focused, |el| {
             el.child(
                 action_button("paper-compare-open", self.t("paper.compare.title"), ActionKind::Ghost, chrome, cx)
@@ -697,30 +688,6 @@ impl PaperWorkspace {
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
         );
         library_header("paper-header", title, None, Some(actions.into_any_element()), chrome).into_any_element()
-    }
-
-    fn library_header_more(&self, cx: &mut Context<Self>) -> AnyElement {
-        #[cfg(all(feature = "native-shell", target_os = "macos"))]
-        {
-            use gpui_kit::component::menu::PopupMenuItem;
-            let chrome = Chrome::from_app(cx);
-            let workspace_title = self.t("nav.research_workspace").to_string();
-            let open_label = self.t("paper.library.open_research_workspace").to_string();
-            let more_label = self.t("settings.more_actions").to_string();
-            return action_button("paper-library-more", more_label, ActionKind::Ghost, chrome, cx)
-                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::Dots.path()))
-                .dropdown_menu(move |menu, _, _| {
-                    menu.item(PopupMenuItem::new(open_label).on_click(move |_, window, cx| {
-                        crate::native_shell::open(workspace_title.clone(), window, cx);
-                    }))
-                })
-                .into_any_element();
-        }
-        #[cfg(not(all(feature = "native-shell", target_os = "macos")))]
-        {
-            let _ = cx;
-            div().into_any_element()
-        }
     }
 
     fn load_error(&self, error: String, cx: &mut Context<Self>) -> AnyElement {
@@ -834,7 +801,7 @@ impl PaperWorkspace {
             .p(px(if library_split { 24. } else { 16. }))
             .when(library_split, |el| {
                 el.w(px(self.split.library_inspector))
-                    .max_w(relative(0.59))
+                    .max_w(relative(paper_chrome::LIBRARY_INSPECTOR_MAX_FRACTION))
                     .min_w(px(layout_split::LIBRARY_INSPECTOR_MIN))
                     .flex_shrink_0()
             })

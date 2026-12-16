@@ -61,8 +61,18 @@ addEventListener('message',event=>{
 addEventListener('pointerdown',()=>window.ipc.postMessage('{"type":"focus"}'),true);
 "#;
 impl NativeAppPage {
-    pub(crate) fn sync_panel_bounds(&mut self, bounds: Bounds<Pixels>, cx: &App) {
+    pub(crate) fn sync_panel_bounds(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+        let width_changed = self.panel_size.width != bounds.size.width;
         self.panel_size = bounds.size;
+        if width_changed {
+            if let Some(paper) = self.paper.as_ref().map(Entity::downgrade) {
+                let width = f32::from(bounds.size.width);
+                // Leave prepaint before changing the Paper entity and requesting layout.
+                window.on_next_frame(move |_, cx| {
+                    let _ = paper.update(cx, |paper, cx| paper.set_library_panel_width(width, cx));
+                });
+            }
+        }
         if let Some(view) = &self.view {
             crate::native_web::clip_leading_corner(
                 view.read(cx).raw(),
@@ -957,13 +967,13 @@ impl Workbench {
                 },
             )
             .children(embedded_panels)
-            .on_prepaint(move |bounds, _, cx| {
+            .on_prepaint(move |bounds, window, cx| {
                 if !clip {
                     return;
                 }
                 let _ = owner.update(cx, |this, cx| {
                     if let Some(page) = this.native_app_pages.get(&clip_key) {
-                        page.view.update(cx, |view,cx| view.sync_panel_bounds(bounds,cx));
+                        page.view.update(cx, |view,cx| view.sync_panel_bounds(bounds,window,cx));
                     }
                 });
             })

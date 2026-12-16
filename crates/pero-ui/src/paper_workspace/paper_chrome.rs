@@ -4,6 +4,21 @@ use super::PaperWorkspace;
 use gpui_kit::{prelude::*, *};
 use pero_theme::{ActionKind, Chrome, action_button};
 
+const PAPER_PAGE_GUTTER: f32 = 32.;
+const PAPER_PAGE_MAX: f32 = 1100.;
+pub(super) const LIBRARY_INSPECTOR_MAX_FRACTION: f32 = 0.59;
+// The grip is 4pt wide and the Library places 12pt on each side.
+const LIBRARY_SPLIT_GAP: f32 = 28.;
+
+fn fits_library_split(panel_width: f32, preferred_inspector: f32) -> bool {
+    use super::layout_split::{LIBRARY_INSPECTOR_MIN, LIBRARY_LIST_MIN};
+    let content = (panel_width - PAPER_PAGE_GUTTER * 2.).min(PAPER_PAGE_MAX);
+    let inspector = preferred_inspector
+        .min(content * LIBRARY_INSPECTOR_MAX_FRACTION)
+        .max(LIBRARY_INSPECTOR_MIN);
+    content >= LIBRARY_LIST_MIN + LIBRARY_SPLIT_GAP + inspector
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PaperDestination {
     Library,
@@ -21,6 +36,19 @@ pub(crate) struct PaperSidebarItem {
 }
 
 impl PaperWorkspace {
+    /// The native panel reports its visible bounds after Workbench/sidebar/pane layout.
+    pub(crate) fn set_library_panel_width(&mut self, width: f32, cx: &mut Context<Self>) {
+        let was_split = self.library_split_fits();
+        self.library_panel_width = width;
+        if self.reading.is_none() && self.library_split_fits() != was_split {
+            cx.notify();
+        }
+    }
+
+    pub(super) fn library_split_fits(&self) -> bool {
+        fits_library_split(self.library_panel_width, self.split.library_inspector)
+    }
+
     pub(super) fn paper_body(
         &self,
         beside: bool,
@@ -250,11 +278,11 @@ pub(super) fn paper_page_frame(content: AnyElement, wide: bool, chrome: Chrome) 
                 .min_h_0()
                 .min_w_0()
                 .items_center()
-                .px(px(if wide { 32. } else { 16. }))
+                .px(px(if wide { PAPER_PAGE_GUTTER } else { 16. }))
                 .child(
                     div()
                         .w_full()
-                        .max_w(px(1100.))
+                        .max_w(px(PAPER_PAGE_MAX))
                         .flex()
                         .flex_col()
                         .flex_1()
@@ -265,4 +293,21 @@ pub(super) fn paper_page_frame(content: AnyElement, wide: bool, chrome: Chrome) 
                 ),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fits_library_split;
+
+    #[test]
+    fn library_preview_fits_the_real_panel_not_the_full_window() {
+        // Default Workbench sidebar leaves 740pt of a 1,000pt window.
+        assert!(!fits_library_split(740., 400.));
+        // Default Preview needs its list, gutter and its own 400pt.
+        assert!(!fits_library_split(851., 400.));
+        assert!(fits_library_split(852., 400.));
+        // Larger saved Preview widths fit only if the cap leaves room for the list.
+        assert!(!fits_library_split(1000., 800.));
+        assert!(fits_library_split(1180., 800.));
+    }
 }

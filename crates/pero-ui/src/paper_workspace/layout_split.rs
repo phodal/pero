@@ -5,7 +5,6 @@ use pero_contracts::workbench::PaperWorkspaceLayout;
 
 pub(crate) struct PaperSplitPersist(pub PaperWorkspaceLayout);
 
-pub(super) const LIBRARY_SPLIT_COLLAPSE: f32 = 940.;
 pub(super) const LIBRARY_INSPECTOR_DEFAULT: f32 = 400.;
 pub(super) const LIBRARY_INSPECTOR_MIN: f32 = 320.;
 pub(super) const LIBRARY_LIST_MIN: f32 = 360.;
