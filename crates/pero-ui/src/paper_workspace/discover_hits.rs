@@ -64,131 +64,55 @@ impl PaperWorkspace {
             pero_chat_ui::assets::UiIcon::Plus
         };
         let chrome = Chrome::from_app(cx);
-        let clamp = chrome.text(TYPE_BODY) * 1.5 * 3.;
+        let meta = [Some(authors), Some(day), Some(source_label), citations, votes, stars]
+            .into_iter()
+            .flatten()
+            .filter(|label| !label.is_empty())
+            .collect::<Vec<_>>()
+            .join("  ·  ");
         div()
             .id(("paper-found", index))
             .flex()
-            .items_start()
+            .flex_wrap()
+            .items_center()
             .gap(chrome.geo(SPACE_16))
-            .px(chrome.geo(SPACE_12))
+            .px(chrome.geo(SPACE_16))
             .py(chrome.geo(SPACE_16))
             .border_b(px(0.5))
             .border_color(chrome.palette.border)
             .child(
+                div().flex_shrink_0().size(px(36.)).rounded(px(7.)).flex().items_center().justify_center()
+                    .bg(if hit.full_text { chrome.palette.accent_soft } else { chrome.palette.surface_muted })
+                    .child(Icon::default().path(pero_chat_ui::assets::UiIcon::File.path())
+                        .text_color(if hit.full_text { chrome.palette.accent_text } else { chrome.palette.text_muted })),
+            )
+            .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(176.))
                     .flex()
                     .flex_col()
                     .gap(chrome.geo(SPACE_8))
                     .child(
                         div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(chrome.geo(SPACE_8))
-                            .text_size(chrome.text(TYPE_CAPTION))
-                            .text_color(chrome.palette.text_muted)
-                            .child(
-                                div()
-                                    .text_color(chrome.palette.accent_text)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(source_label),
-                            )
-                            .when(!day.is_empty(), |row| row.child(div().child(day)))
-                            .child(div().child(content)),
-                    )
-                    .child(if show_more {
-                        action_button(
-                            ("paper-found-title", index),
-                            hit.title.clone(),
-                            ActionKind::Ghost,
-                            chrome,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.literature_details =
-                                (this.literature_details.as_deref() != Some(title_key.as_str())).then(|| title_key.clone());
-                            cx.notify();
-                        }))
-                        .into_any_element()
-                    } else {
-                        div()
+                            .id(("paper-found-title", index))
                             .whitespace_normal()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(chrome.text(TYPE_BODY))
+                            .text_size(chrome.text(16.))
                             .child(hit.title.clone())
-                            .into_any_element()
-                    })
-                    .when(!authors.is_empty(), |row| {
-                        row.child(
-                            div()
-                                .text_size(chrome.text(TYPE_CAPTION))
-                                .text_color(chrome.palette.text_muted)
-                                .whitespace_normal()
-                                .child(authors),
-                        )
-                    })
-                    .when(!hit.abstract_text.is_empty() && !open, |row| {
-                        row.child(
-                            div()
-                                .max_h(clamp)
-                                .overflow_hidden()
-                                .whitespace_normal()
-                                .text_size(chrome.text(TYPE_BODY))
-                                .text_color(chrome.palette.text_muted)
-                                .child(hit.abstract_text.clone()),
-                        )
-                    })
+                            .when(show_more, |title| title.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                                this.literature_details = (this.literature_details.as_deref() != Some(title_key.as_str())).then(|| title_key.clone());
+                                cx.notify();
+                            }))),
+                    )
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_baseline()
-                            .gap(chrome.geo(SPACE_8))
-                            .when_some(citations, |row, citations| {
-                                row.child(
-                                    div()
-                                        .text_size(chrome.text(TYPE_CAPTION))
-                                        .text_color(chrome.palette.text_muted)
-                                        .child(citations),
-                                )
-                            })
-                            .when_some(votes, |row, votes| {
-                                row.child(
-                                    div()
-                                        .text_size(chrome.text(TYPE_CAPTION))
-                                        .text_color(chrome.palette.text_muted)
-                                        .child(votes),
-                                )
-                            })
-                            .when_some(stars, |row, stars| {
-                                row.child(
-                                    div()
-                                        .text_size(chrome.text(TYPE_CAPTION))
-                                        .text_color(chrome.palette.text_muted)
-                                        .child(stars),
-                                )
-                            })
-                            .when(show_more, |row| {
-                                row.child(
-                                    action_button(
-                                        ("paper-found-details", index),
-                                        self.t("paper.literature.details"),
-                                        if open { ActionKind::Primary } else { ActionKind::Ghost },
-                                        chrome,
-                                        cx,
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str()))
-                                            .then(|| detail_key.clone());
-                                        cx.notify();
-                                    })),
-                                )
-                            }),
+                        div().flex().flex_wrap().items_center().gap(chrome.geo(SPACE_8))
+                            .text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted)
+                            .when(!meta.is_empty(), |row| row.child(div().whitespace_normal().child(meta)))
+                            .child(div().when(hit.full_text, |label| label.text_color(chrome.palette.accent_text)).child(content)),
                     )
                     .when_some(details, |row, details| row.child(details))
-                    .when_some(self.literature_thumbs.get(&hit.thumbnail_id).and_then(|bytes| bytes.clone()), |row, bytes| {
+                    .when_some(self.literature_thumbs.get(&hit.thumbnail_id).and_then(|bytes| bytes.clone()).filter(|_| open || !show_more), |row, bytes| {
                         row.child(
                             img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes)))
                                 .id(("paper-found-thumb", index))
@@ -198,6 +122,14 @@ impl PaperWorkspace {
                         )
                     }),
             )
+            .when(show_more, |row| {
+                row.child(action_button(("paper-found-details", index), self.t("paper.literature.details"), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(if open { pero_chat_ui::assets::UiIcon::ChevronUp } else { pero_chat_ui::assets::UiIcon::ChevronDown }.path()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.literature_details = (this.literature_details.as_deref() != Some(detail_key.as_str())).then(|| detail_key.clone());
+                        cx.notify();
+                    })))
+            })
             .child(
                 div()
                     .flex_shrink_0()
@@ -209,10 +141,11 @@ impl PaperWorkspace {
                         action_button(
                             ("paper-found-add", index),
                             label,
-                            if saved.is_some() { ActionKind::Ghost } else { ActionKind::Primary },
+                            ActionKind::Ghost,
                             chrome,
                             cx,
                         )
+                        .when(saved.is_none(), |button| button.border_color(chrome.palette.border))
                         .icon(Icon::default().path(add_icon.path()))
                         .disabled(saved.is_none() && self.adding.is_some())
                         .on_click(cx.listener(move |this, _, _, cx| {

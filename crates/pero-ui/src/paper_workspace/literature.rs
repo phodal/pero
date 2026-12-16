@@ -1,10 +1,12 @@
 //! Public literature search on the Discover tab.
 use super::super::model::{add_failure, discover_request, discovery_path, discovery_read_request, discovery_hold_notice, discovery_library_notice, literature_first_search, literature_orders, literature_sources, literature_status, literature_warning_key, open_link, parse_discover_result, parse_discovery, parse_paper, read_paper_request, save_found_request, shown_hits, DiscoverResult, DiscoveryChoice, LiteratureOrder, LiteratureSearch, OpenDiscovery, PaperLink, WorkspaceTab};
-use super::PaperWorkspace;
+use super::{paper_chrome::paper_page_header, PaperWorkspace};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use pero_chat_ui::assets::UiIcon;
 use gpui_kit::{component::{input::Input, *}, prelude::*, *};
 use pero_theme::{
-    ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, TYPE_HEADING, action_button, empty_state_icon,
-    feedback, list_row, list_surface, search_field, segmented_option, segmented_track,
+    ActionKind, Chrome, SPACE_4, SPACE_8, SPACE_12, SPACE_16, TYPE_CAPTION, action_button, empty_state_icon,
+    feedback, list_row, list_surface, search_field,
 };
 
 impl PaperWorkspace {
@@ -33,7 +35,9 @@ impl PaperWorkspace {
                     Some(OpenDiscovery::Choose(choice)) => self.discovery_choices(choice, cx),
                     None if self.library.discoveries.is_empty() && self.library.favorites.is_empty() => {
                         let chrome = Chrome::from_app(cx);
-                        empty_state_icon("icons/file.svg", self.t("paper.literature.idle"), None, chrome).into_any_element()
+                        div().flex_1().flex().items_center().justify_center().pb(px(80.))
+                            .child(empty_state_icon(UiIcon::BookOpenText.path(), self.t("paper.literature.subtitle"), Some(self.t("paper.literature.idle").into()), chrome))
+                            .into_any_element()
                     }
                     None => self.saved_discoveries(cx),
                 },
@@ -191,36 +195,49 @@ impl PaperWorkspace {
         let reading = self.adding.as_deref() == Some(read_key.as_str());
         let mut choices = vec![None];
         choices.extend(literature_sources().iter().copied().map(Some));
+        let active = self.active_source();
+        let source_label = |source: Option<&'static str>| source.map(|source| self.source_label(source)).unwrap_or_else(|| self.t("paper.literature.all").to_string());
+        let entries = choices.into_iter().map(|source| (source, source_label(source))).collect::<Vec<_>>();
+        let workspace = cx.entity().downgrade();
+        let source = action_button("paper-literature-sources", source_label(active), ActionKind::Ghost, chrome, cx)
+            .icon(Icon::default().path(UiIcon::ChevronDown.path()))
+            .dropdown_menu(move |menu, _, _| {
+                entries.iter().fold(menu, |menu, (source, label)| {
+                    let workspace = workspace.clone();
+                    let source = *source;
+                    menu.item(PopupMenuItem::new(label.clone()).checked(source == active).on_click(move |_, _, cx| {
+                        let _ = workspace.update(cx, |this, cx| this.choose_literature_source(source, cx));
+                    }))
+                })
+            });
         div()
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap(chrome.geo(SPACE_8))
-            .px(chrome.geo(SPACE_16))
+            .when(self.import_open, |el| el.px(chrome.geo(SPACE_16)))
             .pb(chrome.geo(SPACE_8))
             .when(!self.import_open, |el| {
-                el.child(
-                    div()
-                        .pt(chrome.geo(SPACE_8))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(chrome.geo(SPACE_8))
-                        .child(div().text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.discover")))
-                        .child(
-                            action_button("paper-literature-add-link", self.t("paper.literature.add_by_link"), ActionKind::Ghost, chrome, cx)
-                                .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ExternalLink.path()))
-                                .on_click(cx.listener(|this, _, _, cx| this.enter_link_import(cx))),
-                        ),
-                )
-                .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(self.t("paper.literature.subtitle")))
+                let link = action_button("paper-literature-add-link", self.t("paper.literature.add_by_link"), ActionKind::Ghost, chrome, cx)
+                    .icon(Icon::default().path(UiIcon::ExternalLink.path()))
+                    .border_color(chrome.palette.input_border)
+                    .on_click(cx.listener(|this, _, _, cx| this.enter_link_import(cx)));
+                el.child(paper_page_header("paper-discover-heading", self.t("paper.discover"), [link.into_any_element()], chrome))
             })
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .flex_wrap()
                     .gap(chrome.geo(SPACE_8))
-                    .child(div().flex_1().min_w_0().child(search_field(Input::new(&self.found_query).small().cleanable(true), chrome).w_full()))
+                    .mb(chrome.geo(SPACE_8))
+                    .border_1()
+                    .border_color(chrome.palette.input_border)
+                    .rounded(px(10.))
+                    .p(px(7.))
+                    .child(source)
+                    .child(div().w(px(1.)).h(px(22.)).bg(chrome.palette.border))
+                    .child(Icon::default().path(UiIcon::Search.path()).text_color(chrome.palette.text_muted))
+                    .child(div().flex_1().min_w(px(110.)).child(search_field(Input::new(&self.found_query).small().cleanable(true), chrome).bordered(false).appearance(false).w_full()))
                     .child(
                         action_button(
                             "paper-literature-search",
@@ -249,25 +266,44 @@ impl PaperWorkspace {
                         )
                     }),
             )
-            .child(segmented_track(chrome).children(choices.into_iter().enumerate().map(|(index, source)| {
-                let label = source.map(|source| self.source_label(source)).unwrap_or_else(|| self.t("paper.literature.all").to_string());
-                segmented_option(("paper-literature-source", index), label, self.active_source() == source, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_source(source, cx)))
-            })))
-            .child(segmented_track(chrome).children(literature_orders(self.import_open).iter().copied().enumerate().map(|(index, order)| {
-                segmented_option(("paper-literature-order", index), self.t(order.key()), self.active_order() == order, chrome, cx).on_click(cx.listener(move |this, _, _, cx| this.choose_literature_order(order, cx)))
-            })))
-            .when(!self.import_open, |row| row.child(action_button("paper-literature-full", self.t("paper.literature.full"), if self.literature_full_text { ActionKind::Primary } else { ActionKind::Ghost }, chrome, cx).on_click(cx.listener(|this, _, _, cx| {
-                this.literature_full_text = !this.literature_full_text;
-                cx.notify();
-            }))))
             .child(
-                div()
-                    .text_size(chrome.text(TYPE_CAPTION))
-                    .text_color(chrome.palette.text_muted)
-                    .whitespace_normal()
-                    .child(self.t("paper.literature.public")),
+                div().flex().flex_wrap().items_center().justify_between().gap(chrome.geo(SPACE_8))
+                    .child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted)
+                        .whitespace_normal().child(self.t("paper.literature.public")))
+                    .when(self.import_open || self.literature.is_some() || self.literature_full_text || self.active_order() != LiteratureOrder::Relevance, |row| {
+                        row.child(self.literature_filters(cx))
+                    }),
             )
             .when_some(read_error, |row, message| row.child(feedback("paper-literature-read-error", message, "", pero_theme::FeedbackKind::Error, chrome)))
+            .into_any_element()
+    }
+
+    fn literature_filters(&self, cx: &Context<Self>) -> AnyElement {
+        let chrome = Chrome::from_app(cx);
+        let workspace = cx.entity().downgrade();
+        let active = self.active_order();
+        let entries = literature_orders(self.import_open).iter().map(|order| (*order, self.t(order.key()).to_string())).collect::<Vec<_>>();
+        div().flex().items_center().gap(chrome.geo(SPACE_8))
+            .when(!self.import_open, |row| {
+                row.child(action_button("paper-literature-full", self.t("paper.literature.full"), ActionKind::Ghost, chrome, cx)
+                    .when(self.literature_full_text, |button| button.icon(Icon::default().path(UiIcon::Check.path())).border_color(chrome.palette.accent_text))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.literature_full_text = !this.literature_full_text;
+                        cx.notify();
+                    })))
+            })
+            .child(action_button("paper-literature-orders", self.t(active.key()), ActionKind::Ghost, chrome, cx)
+                .border_color(chrome.palette.input_border)
+                .icon(Icon::default().path(UiIcon::ChevronDown.path()))
+                .dropdown_menu(move |menu, _, _| {
+                    entries.iter().fold(menu, |menu, (order, label)| {
+                        let workspace = workspace.clone();
+                        let order = *order;
+                        menu.item(PopupMenuItem::new(label.clone()).checked(order == active).on_click(move |_, _, cx| {
+                            let _ = workspace.update(cx, |this, cx| this.choose_literature_order(order, cx));
+                        }))
+                    })
+                }))
             .into_any_element()
     }
 
@@ -329,12 +365,12 @@ impl PaperWorkspace {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .px(chrome.geo(SPACE_12))
+            .when(card, |el| el.px(chrome.geo(SPACE_12)))
             .pb(chrome.geo(SPACE_16))
             .gap(chrome.geo(SPACE_8))
             .child(
                 div()
-                    .px(chrome.geo(SPACE_8))
+                    .when(card, |el| el.px(chrome.geo(SPACE_8)))
                     .text_size(chrome.text(TYPE_CAPTION))
                     .text_color(chrome.palette.text_muted)
                     .child(self.t("paper.literature.notice")),
@@ -373,11 +409,7 @@ impl PaperWorkspace {
                                 .child(found.query.clone()),
                         ),
                 );
-                if card {
-                    el.child(list_surface(chrome).children(hits))
-                } else {
-                    el.child(div().flex().flex_col().children(hits))
-                }
+                el.child(list_surface(chrome).flex_shrink_0().children(hits))
             })
             .into_any_element()
     }

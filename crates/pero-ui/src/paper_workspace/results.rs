@@ -13,11 +13,12 @@ pub(super) struct ResultDesk {
     open_kind: Option<ResultKind>,
     open_id: String,
     with_paper: bool,
+    scope_open: bool,
 }
 
 impl ResultDesk {
     pub(super) fn open(window: &mut Window, cx: &mut Context<PaperWorkspace>) -> Self {
-        Self { query: cx.new(|cx| InputState::new(window, cx)), kind: None, open_kind: None, open_id: String::new(), with_paper: false }
+        Self { query: cx.new(|cx| InputState::new(window, cx)), kind: None, open_kind: None, open_id: String::new(), with_paper: false, scope_open: false }
     }
 }
 
@@ -25,21 +26,36 @@ impl PaperWorkspace {
     pub(super) fn results_body(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
         let matrix = self.records_matrix(cx);
         let evidence = self.evidence_panel(super::evidence_panel::EvidenceFrame::Rail, cx);
+        let mut actions = Vec::new();
+        let can_open_scope = self.results.query.read(cx).value().trim().is_empty() && self.results.kind.is_none();
+        let show_scope = can_open_scope && (self.results.scope_open || self.library.results.is_empty());
+        let scope = show_scope.then(|| self.revision_panel(None, cx));
         let chrome = Chrome::from_app(cx);
+        if can_open_scope && !self.library.results.is_empty() {
+            actions.push(action_button("paper-result-scope", self.t("paper.record.heading"), ActionKind::Ghost, chrome, cx)
+                .icon(Icon::default().path(if show_scope { pero_chat_ui::assets::UiIcon::ChevronUp } else { pero_chat_ui::assets::UiIcon::ChevronDown }.path()))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.results.scope_open = !this.results.scope_open;
+                    cx.notify();
+                })).into_any_element());
+        }
+        actions.push(self.result_filter(cx));
+        let beside = wide && evidence.is_none();
         div()
             .id("paper-results")
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .when_some(matrix, |el, matrix| el.child(div().px(chrome.geo(SPACE_12)).pt(chrome.geo(SPACE_8)).child(matrix)))
+            .child(super::paper_chrome::paper_page_header("paper-results-heading", self.t("paper.results"), actions, chrome))
+            .when_some(matrix, |el, matrix| el.child(div().pb(chrome.geo(SPACE_8)).child(matrix)))
+            .when_some(scope, |el, panel| {
+                el.child(div().id("paper-results-scope-panel").overflow_y_scroll().max_h(relative(0.42))
+                    .pb(chrome.geo(SPACE_12)).child(panel))
+            })
             .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(self.result_browser(wide, cx))
+                div().flex().flex_1().min_h_0().min_w_0()
+                    .child(self.result_browser(beside, cx))
                     .when_some(evidence, |el, evidence| el.child(evidence)),
             )
             .into_any_element()
@@ -113,14 +129,8 @@ impl PaperWorkspace {
         }
     }
 
-    pub(super) fn result_browser(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
-        let query = self.results.query.read(cx).value().to_string();
-        let records = (query.trim().is_empty() && self.results.kind.is_none()).then(|| self.revision_panel(None, cx));
-        let rows = visible_results(&self.library.results, &query, self.results.kind);
-        let listed = self.result_list(&rows, "paper-result", cx);
-        let detail = (self.record.is_some() && self.results_keep_list()).then(|| self.record_body(cx));
-        let beside = wide && detail.is_some();
-        let filters = [
+    fn result_filter(&self, cx: &Context<Self>) -> AnyElement {
+        let choices = [
             (None, self.t("paper.results.all").to_string()),
             (Some(ResultKind::Report), self.t("paper.results.report").to_string()),
             (Some(ResultKind::Question), self.t("paper.results.question").to_string()),
@@ -128,59 +138,52 @@ impl PaperWorkspace {
         ];
         let current_kind = self.results.kind;
         let kind_label = self.t(result_filter_key(current_kind)).to_string();
-        let choices = filters.clone();
         let workspace = cx.entity().downgrade();
         let chrome = Chrome::from_app(cx);
-        div()
+        action_button("paper-result-kind", kind_label, ActionKind::Ghost, chrome, cx)
+            .border_color(chrome.palette.border)
+            .icon(Icon::default().path(pero_chat_ui::assets::UiIcon::ChevronDown.path()))
+            .dropdown_menu(move |menu, _, _| {
+                choices.clone().into_iter().fold(menu, |menu, (kind, label)| {
+                    let workspace = workspace.clone();
+                    menu.item(PopupMenuItem::new(label).checked(kind == current_kind).on_click(move |_, _, cx| {
+                        let _ = workspace.update(cx, |this, cx| {
+                            this.results.kind = kind;
+                            cx.notify();
+                        });
+                    }))
+                })
+            })
+            .into_any_element()
+    }
+
+    pub(super) fn result_browser(&self, wide: bool, cx: &mut Context<Self>) -> AnyElement {
+        let query = self.results.query.read(cx).value().to_string();
+        let rows = visible_results(&self.library.results, &query, self.results.kind);
+        let listed = self.result_list(&rows, "paper-result", cx);
+        let detail = (self.record.is_some() && self.results_keep_list()).then(|| self.record_body(cx));
+        let beside = wide && detail.is_some();
+        let chrome = Chrome::from_app(cx);
+        list_surface(chrome)
             .id("paper-result-browser")
-            .flex()
-            .flex_col()
             .flex_1()
             .min_h_0()
-            .px(chrome.geo(SPACE_12))
-            .pb(chrome.geo(SPACE_16))
-            .gap(chrome.geo(SPACE_8))
-            .child(div().pt(chrome.geo(SPACE_8)).text_size(chrome.text(TYPE_HEADING)).child(self.t("paper.results")))
+            .when(beside, |el| el.flex_row())
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(chrome.geo(SPACE_8))
-                    .child(search_field(Input::new(&self.results.query).small().cleanable(true), chrome).flex_1().min_w(px(160.)))
-                    .child(action_button("paper-result-kind", kind_label, ActionKind::Ghost, chrome, cx).dropdown_menu(move |menu, _, _| {
-                        choices.clone().into_iter().fold(menu, |menu, (kind, label)| {
-                            let workspace = workspace.clone();
-                            menu.item(PopupMenuItem::new(label).checked(kind == current_kind).on_click(move |_, _, cx| {
-                                let _ = workspace.update(cx, |this, cx| {
-                                    this.results.kind = kind;
-                                    cx.notify();
-                                });
-                            }))
-                        })
-                    })),
-            )
-            .when(self.library.results.is_empty() && self.error.is_none(), |el| el.child(empty_state(self.t("paper.results.empty"), None, chrome)))
-            .when(!self.library.results.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.results.none"), None, chrome)))
-            .when_some(records, |el, panel| el.child(panel))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .when(!beside, |el| el.flex_col())
+                div().flex().flex_col().min_h_0().min_w_0()
+                    .when(beside, |el| el.w(px(330.)).flex_shrink_0().border_r_1().border_color(chrome.palette.border).bg(chrome.palette.surface_muted))
+                    .when(!beside, |el| el.flex_1())
+                    .p(chrome.geo(SPACE_12))
+                    .gap(chrome.geo(SPACE_12))
+                    .child(search_field(Input::new(&self.results.query).small().cleanable(true), chrome).w_full())
                     .child(
-                        div()
-                            .id("paper-result-list")
-                            .min_w_0()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .when(beside, |el| el.w(px(280.)).flex_shrink_0())
-                            .when(!beside, |el| el.flex_1())
+                        div().id("paper-result-list").flex_1().min_h_0().overflow_y_scroll()
+                            .when(self.library.results.is_empty() && self.error.is_none(), |el| el.child(empty_state(self.t("paper.results.empty"), None, chrome)))
+                            .when(!self.library.results.is_empty() && rows.is_empty(), |el| el.child(empty_state(self.t("paper.results.none"), None, chrome)))
                             .child(listed),
-                    )
-                    .when_some(detail, |el, detail| el.child(div().flex_1().min_w_0().min_h_0().child(detail))),
+                    ),
             )
+            .when_some(detail, |el, detail| el.child(div().flex().flex_col().flex_1().min_w_0().min_h_0().child(detail)))
             .into_any_element()
     }
 
@@ -316,7 +319,9 @@ impl PaperWorkspace {
             let start = offset;
             offset += rows.len();
             let heading = day.and_then(|value| result_day_label(value, self.locale == "zh-CN")).unwrap_or_else(|| self.t("paper.results.undated").to_string());
-            let surface = list_surface(chrome).children(rows.iter().enumerate().map(|(index, row)| {
+            let browsing = prefix == "paper-result";
+            let surface = if browsing { div().flex().flex_col().gap(px(3.)) } else { list_surface(chrome) };
+            let surface = surface.children(rows.iter().enumerate().map(|(index, row)| {
                 let kind = row.kind;
                 let open_id = row.open_id.clone();
                 let title = row.title.clone();
@@ -344,7 +349,9 @@ impl PaperWorkspace {
                     .flex()
                     .items_center()
                     .gap(chrome.geo(SPACE_8))
-                    .when(selected, |card| card.bg(chrome.navigation_selected()))
+                    .when(browse, |card| card.py(chrome.geo(SPACE_12)).rounded(px(8.)))
+                    .when(!selected, |card| card.hover(move |card| card.bg(chrome.palette.surface_hover)))
+                    .when(selected, |card| card.bg(chrome.palette.accent_soft).text_color(chrome.palette.accent_text))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if browse { this.choose_result(kind, open_id.clone(), title.clone(), cx); } else { this.open_history(kind, open_id.clone(), title.clone(), cx); }
@@ -369,7 +376,7 @@ impl PaperWorkspace {
                                     .when_some(time, |row, time| row.child(div().text_size(chrome.text(TYPE_CAPTION)).text_color(chrome.palette.text_muted).child(time))),
                             ),
                     )
-                    .child(Icon::default().path(pero_chat_ui::assets::UiIcon::ChevronRight.path()).text_color(chrome.palette.text_muted))
+                    .when(!browse, |card| card.child(Icon::default().path(pero_chat_ui::assets::UiIcon::ChevronRight.path()).text_color(chrome.palette.text_muted)))
             }));
             groups.push(div().flex().flex_col().gap(chrome.geo(SPACE_8)).child(div().text_color(chrome.palette.text_muted).child(heading)).child(surface).into_any_element());
         }
