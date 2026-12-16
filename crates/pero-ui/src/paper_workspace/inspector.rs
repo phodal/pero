@@ -731,7 +731,7 @@ fn preview_page(pdf: &PdfText, places: &[u8]) -> Option<u32> {
 
 #[cfg(test)]
 mod preview_tests {
-    use super::*;
+    use super::{preview_page, PdfText};
     use super::super::super::{model::PdfPageText, reader_place::remember_places};
 
     #[test]

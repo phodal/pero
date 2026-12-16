@@ -42,7 +42,11 @@ impl PaperWorkspace {
             ));
         let close = action_button("paper-import-back", self.t("paper.library"), ActionKind::Ghost, chrome, cx)
             .h(px(35.)).border_color(chrome.palette.border).icon(Icon::default().path(UiIcon::ArrowLeft.path()))
-            .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))).into_any_element();
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.leave_import(cx);
+                this.interrupt_link();
+                this.close_focus(cx);
+            })).into_any_element();
         div().id("paper-import").flex().flex_col().flex_1().min_h_0().min_w_0()
             .child(super::paper_chrome::paper_page_header("paper-import-heading", self.t("paper.home.import"), [close], chrome))
             .child(div().min_h_0().min_w_0().flex_1().flex().flex_col().overflow_hidden()
