@@ -1,6 +1,7 @@
 //! Retained native App panels and their SDK context.
 use crate::{
     app::Workbench,
+    native_research_navigation::NativeAppNavigation,
     workspace::WorkspaceItem,
 };
 use gpui_kit::{base::ElementExt, component::{notification::Notification, WindowExt}, prelude::*, *};
@@ -493,15 +494,6 @@ pub(crate) struct RetainedApp {
     _paper_sidebar: Option<Subscription>,
 }
 impl Workbench {
-    pub(crate) fn set_native_ontology_view(&mut self, destination: crate::apps::OntologyView, cx: &mut Context<Self>) {
-        let key = ("research-ontology".to_owned(), "main".to_owned());
-        if let Some(page) = self.native_app_pages.get(&key) {
-            page.view.read(cx).send(json!({"type":"pero:app:ontology-view","view":destination}), cx);
-            self.apps.ontology_view = destination;
-            cx.notify();
-        }
-    }
-
     pub(crate) fn active_native_paper(&self, cx: &App) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
         let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() else {
             return None;
@@ -672,10 +664,8 @@ impl Workbench {
             app: key.0.clone(),
             panel: key.1.clone(),
         };
-        if self.pending_app_location.as_ref().is_some_and(|address|address.scope==scope) {
-            let address=self.pending_app_location.take().unwrap();
-            let citation = (scope.app == "paper-agent").then(|| self.apps.pending_ontology_citation.take()).flatten();
-            view.update(cx,|view,cx|view.navigate_with_citation(address.location, citation, cx));
+        if let Some(request) = NativeAppNavigation::take_for(&mut self.pending_app_location, &scope) {
+            view.update(cx, |view, cx| view.navigate_with_citation(request.address.location, request.citation, cx));
         }
         let subscription = cx.subscribe_in(&view, window, move |this, view, event: &NativeAppMessage, window, cx| {
             let message = &event.0;
@@ -728,29 +718,8 @@ impl Workbench {
                             anyhow::ensure!(this.chat.read(cx).chats.iter().any(|chat| chat.id == id), "Session is no longer available");
                             this.open_automation_session(id, cx);
                         }
-                        Some("ontology-view-changed") => {
-                            anyhow::ensure!(scope.app == "research-ontology" && scope.panel == "main", "Only Ontology owns its sidebar selection");
-                            this.apps.ontology_view = serde_json::from_value(input["view"].clone())?;
-                        }
-                        Some("open-research-source") => {
-                            anyhow::ensure!(scope.panel == "main", "This panel cannot open research evidence");
-                            anyhow::ensure!(input.as_object().is_some_and(|value| value.keys().all(|key| matches!(key.as_str(), "href" | "citation"))), "Invalid research source request");
-                            let href = input["href"].as_str().ok_or_else(|| anyhow::anyhow!("Research source location is required"))?;
-                            let address = match scope.app.as_str() {
-                                "notebook" => pero_contracts::app_chat::AppLocation::notebook_source(href),
-                                "research-ontology" => pero_contracts::app_chat::AppLocation::project_source(href),
-                                _ => None,
-                            }.ok_or_else(|| anyhow::anyhow!("Invalid research source location"))?;
-                            anyhow::ensure!(this.apps.contains_panel(&address.scope.app, &address.scope.panel), "Research source App is unavailable");
-                            if let Some(context) = input.get("citation") {
-                                anyhow::ensure!(scope.app == "research-ontology" && address.scope.app == "paper-agent", "Invalid citation owner");
-                                let citation = crate::paper_workspace::OntologyCitation::from_input(context)
-                                    .ok_or_else(|| anyhow::anyhow!("Invalid citation context"))?;
-                                this.open_app_citation(address, citation, cx);
-                            } else {
-                                this.open_app_location(address, cx);
-                            }
-                        }
+                        Some("ontology-view-changed") => this.receive_ontology_view(&scope, input)?,
+                        Some("open-research-source") => this.open_research_source(&scope, input, cx)?,
                         #[cfg(all(feature = "native-shell", target_os = "macos"))]
                         Some("open-research-workspace") => {
                             anyhow::ensure!(scope.app == "paper-agent" && scope.panel == "main", "Open the research workspace from Papers");
@@ -791,14 +760,8 @@ impl Workbench {
                 let focused = this.native_panel_owner(&item).unwrap_or_else(|| item.clone());
                 this.focus_surface_item(&focused, window, cx);
             }
-            if message["type"] == "pero:app:return-to-ontology"
-                && scope.app == "paper-agent" && scope.panel == "main"
-                && this.native_app_presented(&item, cx)
-            {
-                // Re-select the retained WebView without sending a new location:
-                // the selected edge, evidence and viewport are still there.
-                this.open_app("research-ontology".into(), "main".into(), cx);
-                cx.notify();
+            if message["type"] == "pero:app:return-to-ontology" {
+                this.return_to_ontology(&scope, &item, cx);
             }
             if message["type"] == "link" {this.web_command(json!({"action":"web_open","url":message["url"]}),window,cx);}
             if message["type"] == "pero:app-use:result" {
