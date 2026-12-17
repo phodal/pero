@@ -217,6 +217,8 @@ mod paper_workspace;
 #[cfg(all(feature="native",not(target_family="wasm")))]
 mod native_app_surface;
 #[cfg(all(feature = "native", not(target_family = "wasm")))]
+mod native_app_sdk;
+#[cfg(all(feature = "native", not(target_family = "wasm")))]
 mod native_research_navigation;
 #[cfg(all(feature="native",not(target_family="wasm")))]
 mod native_app_panels;
