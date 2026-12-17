@@ -75,12 +75,15 @@ impl PaperWorkspace {
         let focus = self.focus_generation;
         let read = self.read_generation;
         self.pin_error = None;
+        self.failed_citation = None;
         let Some(paper_path) = paper_api_path(&pin.paper_id) else { return };
         let Some(document_path) = pdf_document_path(&pin.document_id) else { return };
         let missing = self.t("paper.missing").to_string();
         let apps = crate::native::apps();
         cx.spawn(async move |this, cx| {
+            let requested = pin.clone();
             let loaded = cx.background_executor().spawn(async move {
+                let pin = requested;
                 let paper = apps.app_api("paper-agent", "GET", &paper_path, Vec::new()).map_err(|error| error.to_string())?;
                 let document = apps.app_api("paper-agent", "GET", &document_path, Vec::new()).map_err(|error| error.to_string())?;
                 let paper = parse_paper(&paper)?;
@@ -103,8 +106,14 @@ impl PaperWorkspace {
                         }
                     }
                     Err(error) => {
-                        if citation.is_some() { this.reading = None; }
-                        this.pin_error = Some(error);
+                        if let Some(origin) = citation {
+                            this.reading = None;
+                            this.record = None;
+                            this.failed_citation = Some((pin, origin));
+                            this.pin_error = Some(this.t("paper.missing").to_owned());
+                        } else {
+                            this.pin_error = Some(error);
+                        }
                     }
                 }
                 cx.notify();
@@ -148,7 +157,6 @@ impl PaperWorkspace {
                 let located = this.reading.as_ref().is_some_and(|reading| reading.focus_span.is_some());
                 let quote = this.reading.as_ref().and_then(|reading| reading.focus_quote.clone()).unwrap_or_default();
                 let citation = this.reading.as_ref().and_then(|reading| reading.ontology_citation.as_ref());
-                let exact = citation.and_then(|source| pdf.as_ref().and_then(|pdf| source.focus(&pdf.pages)));
                 let found = if located || citation.is_some() { None } else { pdf.as_ref().and_then(|pdf| quote_focus(&pdf.pages, &quote)) };
                 let figure_generation = this.reading.as_mut().map(|reading| {
                     reading.pdf_checked = true; reading.pdf_error = failed;
@@ -164,12 +172,7 @@ impl PaperWorkspace {
                     }
                 }
                 this.restore_place();
-                if let Some((page, start, end)) = exact {
-                    if let Some((document, digest)) = this.reading.as_ref().and_then(|reading| reading.pdf.as_ref())
-                        .map(|pdf| (pdf.id.clone(), pdf.file_digest.clone())) {
-                        this.locate_pdf_range(&document, &digest, (page, start, end), true, cx);
-                    }
-                }
+                this.locate_pinned_quote(cx);
                 this.touch_object();
                 this.note_fisher(cx);
                 if this.queued_ask { this.ask_open_paper(cx); }
@@ -243,6 +246,15 @@ impl PaperWorkspace {
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn locate_pinned_quote(&mut self, cx: &mut Context<Self>) {
+        let Some(reading) = self.reading.as_ref() else { return };
+        let (Some(pdf), Some(citation)) = (&reading.pdf, &reading.ontology_citation) else { return };
+        if !citation.regions.is_empty() { return; }
+        let Some(range) = citation.focus(&pdf.pages) else { return };
+        let (document, digest) = (pdf.id.clone(), pdf.file_digest.clone());
+        self.locate_pdf_range(&document, &digest, range, true, cx);
     }
 
     pub(super) fn locate_open_passage(&mut self, cx: &mut Context<Self>) {

@@ -119,7 +119,7 @@ struct OpenPaper {
 pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds: crate::view_bounds::ViewBounds,
     locale: String,
     loading: bool,
-    error: Option<String>, pin_error: Option<String>, shelf_unsaved: bool,
+    error: Option<String>, pin_error: Option<String>, failed_citation: Option<(super::model::PinnedPage, OntologyCitation)>, shelf_unsaved: bool,
     library_loaded: bool,
     library: LibrarySnapshot,
     shelf: Shelf,
@@ -262,7 +262,7 @@ impl PaperWorkspace {
         let mut workspace = Self {
             locale: "en".into(),
             loading: false,
-            error: None, pin_error: None, shelf_unsaved: false,
+            error: None, pin_error: None, failed_citation: None, shelf_unsaved: false,
             library_loaded: false,
             library: LibrarySnapshot::default(),
             shelf: pdf_text::stored_shelf(),
@@ -425,6 +425,7 @@ impl PaperWorkspace {
     fn open_saved_paper(&mut self, id: String, cx: &mut Context<Self>) {
         let pin = self.pin_open.take();
         self.pin_error = None;
+        self.failed_citation = None;
         let Some(path) = paper_api_path(&id) else {
             return;
         };
@@ -479,6 +480,7 @@ impl PaperWorkspace {
     }
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
+        if self.failed_citation.take().is_some() { self.pin_error = None; }
         if tab == WorkspaceTab::Discover { self.note_discover_focus(); } self.tab = tab;
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;
@@ -572,7 +574,7 @@ impl Render for PaperWorkspace {
             }))
             .when_some(self.import_status(cx), |el, status| el.child(status))
             .when(self.shelf_unsaved, |el| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.error).child(self.t("paper.shelf.unsaved"))) })
-            .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone(), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
+            .when_some(library_error, |el, error| el.child(self.load_error(error, cx))).when_some(self.pin_error.clone().filter(|_| self.failed_citation.is_none()), |el, error| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).whitespace_normal().text_color(chrome.palette.error).child(error)) }).when_some(library_refresh_notice(self.loading, self.library_loaded), |el, key| { let chrome = Chrome::from_app(cx); el.child(div().px(chrome.geo(SPACE_16)).text_color(chrome.palette.text_muted).child(self.t(key))) })
             .child(self.paper_body(viewport_w >= layout_split::READING_SPLIT_COLLAPSE, viewport_w >= layout_split::SEARCH_SPLIT_COLLAPSE, library_split, cx))
             .child(self.figure_panel(cx))
             .child(self.split_drag_layer(viewport_w, viewport_w >= 760. && self.records_open, cx))
