@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { requestAppShell, useAppContext, useAppI18n } from '@pero/app-sdk';
 import {
   AppBar, Button, EmptyIllustration, EmptyState, Feedback, Icon, IconButton, LoadingSkeleton, Popover, SkeletonBlock, SkeletonText,
@@ -6,6 +6,7 @@ import {
 } from '@pero/app-sdk/ui';
 import type { MeasureTag } from './graph-canvas';
 import { GraphWorkspace, type OpenedTag } from './instance-graph';
+import { catalogEntries, ObjectCatalog } from './object-catalog';
 import { ObjectWorkspace } from './object-page';
 import {
   alignedObjectKey, alignmentVerified, keyId, messages, newerKnowledge, objectPageKey, type AlignTarget, type End, type Knowledge, type ObjectKey,
@@ -66,6 +67,7 @@ function OntologyWorkspace({ location }: { location: Location }) {
   const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<string | null>(null);
+  const [objectSearch, setObjectSearch] = useState('');
   const [objectKey, setObjectKey] = useState<ObjectKey | null>(null);
   const [refreshes, setRefreshes] = useState(0);
   const [pageReloads, setPageReloads] = useState(0);
@@ -117,7 +119,9 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setView('object');
     setObjectKey(null);
   }, [location.sequence]);
-  const shownKey = knowledge && objectPageKey(objectKey, knowledge.objects, location.dataset);
+  const entries = useMemo(() => knowledge ? catalogEntries(knowledge) : [], [knowledge]);
+  const selectedKey = knowledge && objectPageKey(objectKey, knowledge.objects, location.dataset);
+  const shownKey = selectedKey ?? (!location.dataset ? (entries.find(entry => entry.key.kind === 'object') ?? entries[0])?.key ?? null : null);
 
   /** Every action runs from a reason dialog, which shows a rejection next to the reason. */
   async function mutate(request: object): Promise<{ knowledge: Knowledge } | { error: string }> {
@@ -192,19 +196,15 @@ function OntologyWorkspace({ location }: { location: Location }) {
     setPageReloads(value => value + 1);
   };
   const invalidRecords = knowledge?.invalidRecords.length ?? 0;
-  const tab = view ?? (knowledge?.assertions.length ? 'graph' : 'schema');
+  const tab = view ?? (entries.length ? 'object' : 'schema');
   return <section ref={app} className="ontology-app" aria-label={t('ontology')} data-window={windowFocused ? undefined : 'blurred'}>
-    <Tabs className="ontology-tabs" value={tab} onValueChange={value => {
-      if (tab === 'object' && value === 'graph') back(false);
+    <Tabs className="ontology-tabs" value={tab} orientation="vertical" onValueChange={value => {
+      if (tab === 'object' && value === 'graph' && selectedKey) back(false);
       else { shared.current?.cancel(); setView(value); }
     }}>
       <header className="ontology-header">
         <div className="ontology-title"><h1 title={knowledge?.project.title}>{knowledge?.project.title ?? t('ontology')}</h1></div>
-        <AppBar scope={<TabsList>
-          <TabsTrigger value="schema" title={knowledge ? t('version', {version: knowledge.ontology.version}) : undefined}>{t('schema')}</TabsTrigger>
-          <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
-          <TabsTrigger value="object">{t('object')}</TabsTrigger>
-        </TabsList>} actions={<>
+        <AppBar actions={<>
           {invalidRecords > 0 && <Popover label={t('invalidRecordsChip', {count: invalidRecords})} triggerClassName="ontology-invalid-chip"
             contentClassName="ontology-invalid-panel" trigger={<><Icon name="alert-circle" size={14}/>{t('invalidRecordsChip', {count: invalidRecords})}</>}>
             {() => <p>{t('invalidRecords', {count: invalidRecords})}</p>}
@@ -212,6 +212,14 @@ function OntologyWorkspace({ location }: { location: Location }) {
           <IconButton label={t('refresh')} disabled={loading} onClick={refresh}><Icon name="refresh"/></IconButton>
         </>}/>
       </header>
+      <TabsList className="ontology-view-nav" variant="navigation" aria-label={t('ontology')}>
+        <TabsTrigger value="object"><Icon name="database" size={16}/>{t('object')}</TabsTrigger>
+        <TabsTrigger value="graph"><Icon name="network" size={16}/>{t('graph')}</TabsTrigger>
+        <TabsTrigger value="schema" title={knowledge ? t('version', {version: knowledge.ontology.version}) : undefined}>
+          <Icon name="layers" size={16}/>{t('schema')}
+        </TabsTrigger>
+      </TabsList>
+      <div className="ontology-main">
       {error && knowledge && <Feedback kind="error" variant="block" className="ontology-error">
         <span>{t('refreshFailed', {error})}</span><Button variant="ghost" disabled={loading} onClick={refresh}>{t('retry')}</Button>
       </Feedback>}
@@ -236,14 +244,18 @@ function OntologyWorkspace({ location }: { location: Location }) {
           focusedId={graphFocus} setFocusedId={setGraphFocus} measureRef={measureTag} takeFocus={takeGraphFocus} t={t}/>}
       </TabsContent>
       <TabsContent value="object" className="ontology-pane">
-        {knowledge && (shownKey
+        {knowledge && <div className="ontology-dossier">
+          <ObjectCatalog entries={entries} current={shownKey} search={objectSearch} onSearch={setObjectSearch} open={openObject} t={t}/>
+          {shownKey
           ? <ObjectWorkspace load={loadObject} objectKey={shownKey} revision={knowledge.revision} reload={pageReloads} objects={knowledge.objects} assertions={knowledge.assertions}
             aligned={aligned} busy={busy} review={review} align={align} unlink={unlink} openObject={openObject} openEvidence={openEvidence}
             openSource={openSource} back={() => back(true)} takeTitleFocus={takeTitleFocus} t={t} locale={locale}/>
           : <section className="ontology-pane-state"><EmptyState icon={<EmptyIllustration kind="search"/>} heading={t('noObjectOpen')}
             description={t(location.dataset ? 'datasetUnaligned' : 'chooseObject')}
-            actions={<Button onClick={() => setView('graph')}><Icon name="network"/>{t('openGraph')}</Button>}/></section>)}
+            actions={<Button onClick={() => setView('graph')}><Icon name="network"/>{t('openGraph')}</Button>}/></section>}
+        </div>}
       </TabsContent>
+      </div>
     </Tabs>
     <div ref={layer} className="ontology-shared-layer" aria-hidden="true"/>
   </section>;

@@ -8,9 +8,8 @@ import {
   endName, keyId, referenceEnds, reviewStatus, unlinkEndLabel, type AlignTarget, type Assertion, type End,
   type ObjectKey, type ObjectPage, type OntologyObject, type EvidenceSource, type Translate, type VerifiedAlignment,
 } from './ontology';
-import { EvidenceLocation } from './evidence-source';
+import { EvidenceLocation, sourceLabel } from './evidence-source';
 import { History } from './history';
-import { Relations } from './relations';
 import { ReasonDialog, ReviewActions, type Review } from './review';
 import { IdentityBadge, ReviewCounts, ReviewStatusText, TypeGlyph } from './status';
 import './object-page.css';
@@ -86,6 +85,37 @@ function ObjectView({ page, refreshError, objects, assertions, settle, busy, rev
   const [aligning, setAligning] = useState<AlignStart | null>(null);
   const [unlinking, setUnlinking] = useState<{ assertionId: string; end: End } | null>(null);
   const ends = referenceEnds(page.references, page.key);
+  const rows = (pending: boolean) => page.references.filter(row => (reviewStatus(row) === 'needs_review') === pending);
+  const historyCount = page.history.length + page.references.filter(row => row.legacyDecision).length;
+  const renderRows = (pending: boolean) => <ul className="ontology-dossier-rows" aria-label={t(pending ? 'needs_review' : 'relationships')}>
+    {rows(pending).map(row => {
+      const neighbor = keyId(row.subject.key) === keyId(page.key) ? row.object : row.subject;
+      return <li key={row.id} data-review={reviewStatus(row)}>
+        <Disclosure variant="inline" className="ontology-dossier-row" summary={<>
+          <Icon name="network" size={16}/>
+          <span className="ontology-dossier-claim">
+            <span><EndLabel row={row} end="subject" page={page}/> {t(row.triple.predicate)} <EndLabel row={row} end="object" page={page}/></span>
+            <small>{row.evidence.title} · {sourceLabel(row.evidence.source, t)}</small>
+          </span>
+          {pending ? <span className="ontology-inspect-label">{t('inspectEvidence')}</span> : <ReviewStatusText status={reviewStatus(row)} t={t}/>}
+        </>}>
+          <div className="ontology-reference">
+            <blockquote>{row.evidence.quote.replaceAll('￾', '­')}</blockquote>
+            <EvidenceLocation evidence={row.evidence} open={openEvidence} t={t}/>
+            <div className="ontology-object-actions">
+              {keyId(neighbor.key) !== keyId(page.key) && <Button variant="ghost" onClick={() => openObject(neighbor.key)}>
+                {t('openObjectOf', {name: neighbor.label})}
+              </Button>}
+              {page.identity === 'verified' && ends.filter(end => end.assertionId === row.id).map(end =>
+                <Button key={end.end} variant="ghost" disabled={busy} aria-label={unlinkEndLabel(row, end.end, t)}
+                  onClick={() => setUnlinking(end)}>{t('unlinkEnd', {end: endName(end.end, t)})}</Button>)}
+              <ReviewActions assertionId={row.id} status={reviewStatus(row)} busy={busy} review={review} t={t}/>
+            </div>
+          </div>
+        </Disclosure>
+      </li>;
+    })}
+  </ul>;
   const owner = page.owner;
   return <ContentPane id="ontology-object" label={t('objectPage')} surface="reading" inset="regular" header={<>
     {/* The header names the object on show, so a tag flying into its title finds it whatever either is called. */}
@@ -100,47 +130,24 @@ function ObjectView({ page, refreshError, objects, assertions, settle, busy, rev
           {owner?.location && <Button onClick={() => openSource(owner.location!)}><Icon name="external-link"/>{t('openInData')}</Button>}
         </>}/>
     </div>
-    <KeyProperties page={page} t={t}/>
   </>}>
     {refreshError}
     {page.identity !== 'verified' && <CandidateCompare page={page} assertions={assertions} busy={busy || Boolean(settle)} openEvidence={openEvidence}
       onAlign={setAligning} settle={settle} t={t}/>}
+    {page.review.needsReview > 0 && <ContentSection id="ontology-object-pending" title={t('needs_review')}>
+      {renderRows(true)}
+    </ContentSection>}
     <ContentSection id="ontology-object-relations" title={t('relationships')}>
-      <Relations page={page} openObject={openObject} t={t}/>
+      {rows(false).length ? renderRows(false) : <p className="ontology-quiet">{t('noReviewedRelationships')}</p>}
     </ContentSection>
-    <div className="ontology-object-columns">
-      <ContentSection id="ontology-object-evidence" title={t('evidenceAndReferences')}
-        actions={<span className="ontology-section-count">{page.references.length}</span>}>
-        {!page.references.length ? <p className="ontology-quiet ontology-section-empty">{t('evidenceEmpty')}</p> :
-        <ul className="ontology-references" aria-label={t('evidenceAndReferences')}>
-          {page.references.map(row => <li key={row.id} className="ontology-reference">
-            <div className="ontology-reference-head">
-              <span className="ontology-reference-triple">
-                <EndLabel row={row} end="subject" page={page}/> <span className="ontology-predicate-text">{t(row.triple.predicate)}</span> <EndLabel row={row} end="object" page={page}/>
-              </span>
-              <span className="ontology-object-actions">
-                {page.identity === 'verified' && ends.filter(end => end.assertionId === row.id).map(end =>
-                  <Button key={end.end} variant="ghost" disabled={busy} aria-label={unlinkEndLabel(row, end.end, t)}
-                    onClick={() => setUnlinking(end)}>{t('unlinkEnd', {end: endName(end.end, t)})}</Button>)}
-                <ReviewActions assertionId={row.id} status={reviewStatus(row)} busy={busy} review={review} t={t}/>
-              </span>
-            </div>
-            <div className="ontology-reference-source">
-              <ReviewStatusText status={reviewStatus(row)} t={t}/>
-              <EvidenceLocation evidence={row.evidence} open={openEvidence} t={t}/>
-            </div>
-            <blockquote>{row.evidence.quote.replaceAll('\ufffe', '\u00ad')}</blockquote>
-          </li>)}
-        </ul>}
-      </ContentSection>
-      <ContentSection id="ontology-object-history" title={t('reviewHistory')}
-        actions={<span className="ontology-section-count">{page.history.length + page.references.filter(row => row.legacyDecision).length}</span>}>
-        <History page={page} assertions={assertions} now={Date.now()} t={t} locale={locale}/>
-      </ContentSection>
-    </div>
-    {page.object && <Disclosure variant="inline" className="ontology-identifiers" summary={t('identifiers')}>
-      <MetadataList items={identifiers(page, t)}/>
-    </Disclosure>}
+    <Disclosure key={keyId(page.key) + ':history'} id="ontology-object-history" variant="inline" className="ontology-dossier-disclosure"
+      summary={<>{t('reviewHistory')} <span className="ontology-section-count">{historyCount}</span></>}>
+      <History page={page} assertions={assertions} now={Date.now()} t={t} locale={locale}/>
+    </Disclosure>
+    <Disclosure key={keyId(page.key) + ':facts'} variant="inline" className="ontology-dossier-disclosure ontology-identifiers" summary={t('keyProperties')}>
+      <KeyProperties page={page} t={t}/>
+      {page.object && <MetadataList items={identifiers(page, t)}/>}
+    </Disclosure>
     {aligning && <AlignDialog page={page} objects={objects} start={aligning} busy={busy} t={t} onClose={() => setAligning(null)}
       onAlign={(chosen, target, reason) => align(chosen, target, reason).then(error => { if (!error) setAligning(null); return error; })}/>}
     {unlinking && <ReasonDialog title={t('unlinkTitle')} busy={busy} t={t} onClose={() => setUnlinking(null)}

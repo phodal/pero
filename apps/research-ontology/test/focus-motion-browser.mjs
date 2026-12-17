@@ -461,7 +461,7 @@ test('a compare card kept for the next unresolved page drops the settle\'s ring 
   await expect(card).toHaveAttribute('data-settling', '');
   await card.evaluate(node => { window.__card = node; });
   /* The neighbour's page loads while the merged page is still held settling, so the same card shows it next. */
-  await page.getByRole('region', { name: '对象页' }).getByRole('button', { name: /Message Passing Neural Network/ }).click();
+  await page.getByRole('complementary', { name: '项目对象' }).getByRole('button', { name: /Message Passing Neural Network/ }).click();
   await expect.poll(() => page.evaluate(() => window.__pages.includes('Message Passing Neural Network'))).toBe(true);
   await expect(card).toHaveAttribute('data-settling', '');
   await page.clock.runFor(3000);
@@ -681,6 +681,7 @@ test('Back fades the ghost where the title was when its tag is gone, or panned o
   await page.locator('section.ontology-graph').press('Enter');
   await expect(heading(page, 'QM9')).toBeFocused();
   await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await page.locator('.ontology-dossier-row').filter({hasText: 'QM9'}).locator('summary').click();
   await page.getByRole('button', { name: /^解除宾语对齐：/ }).click();
   const dialog = page.getByRole('dialog', { name: '解除与此对象的对齐' });
   await dialog.getByRole('textbox', { name: '理由' }).fill('这里的 QM9 指另一份数据');

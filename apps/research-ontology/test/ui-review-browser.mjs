@@ -7,7 +7,12 @@ import { expect } from '@playwright/test';
 import { ontologyApp, screenshots } from './fixtures/ontology-app.mjs';
 import { DATASET_ID, MEASUREMENTS, PROJECT_ID, ontologyHost } from './fixtures/ontology-host.mjs';
 
-const { open, browserVersion } = ontologyApp();
+const { open: openApp, browserVersion } = ontologyApp();
+async function open(t, options = {}) {
+  const app = await openApp(t, options);
+  if (!options.location && !options.host && !options.dossier) await app.page.getByRole('tab', {name: '关系图'}).click();
+  return app;
+}
 
 /** The App's stage, the colour behind every pane, as the browser resolved it. */
 const stageColor = page => page.locator('.ontology-app').evaluate(node => getComputedStyle(node).backgroundColor);
@@ -52,31 +57,27 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   const header = pane.locator('.pero-content-header');
   await expect(header.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
   await expect(header.locator('.pero-inspector-status')).toHaveText(/已核实身份\s*已接受\s*2\s*待审核\s*1/);
-  const facts = header.getByRole('definition');
-  await expect(header.getByLabel('关键属性')).toContainText('7f3e7f3e7f3e');
-  await expect(header.getByLabel('关键属性')).toContainText('已保存');
-  await expect(facts).toHaveCount(5);
   await expect(header.getByRole('button', { name: '在数据中打开' })).toBeVisible();
   await expect(header.getByRole('button', { name: '对齐身份' })).toHaveCount(0);
-
-  await expect(header.getByLabel('关键属性').locator('code[title^="9a4f"]')).toHaveText('9a4f9a4f9a4f…');
-  await expect(pane.getByText('来源属性')).toHaveCount(0);
-
-  const outgoing = pane.getByRole('region', { name: /出向关系/ });
-  await expect(outgoing.getByRole('button')).toHaveText(/^比较\s*QM9\s*同名候选$/);
-  const incoming = pane.getByRole('region', { name: /入向关系/ });
-  await expect(incoming.getByRole('button')).toHaveText([/Graph Transformer\s*使用/, /GNN 基准研究 2025\s*应用于/]);
-  await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);
+  const pending = pane.getByRole('list', {name: '待审核'});
+  await expect(pending.locator('summary')).toContainText('Measurements 比较 QM9');
+  await expect(pane.getByRole('list', {name: '关系'}).locator('summary')).toHaveText([
+    /Graph Transformer 使用 Measurements/, /GNN 基准研究 2025 应用于 Measurements/,
+  ]);
+  await expect(pane.locator('#ontology-object-history')).not.toHaveAttribute('open');
   await shot('object-page-zh-light.png');
 
   const identifiers = pane.locator('.ontology-identifiers');
-  await identifiers.getByText('标识符').click();
+  await identifiers.locator('summary').click();
+  await expect(identifiers.getByLabel('关键属性')).toContainText('7f3e7f3e7f3e');
+  await expect(identifiers.getByLabel('关键属性')).toContainText('已保存');
   await expect(identifiers).toContainText(/对象 ID\s*obj-a1c3/);
-  await expect(identifiers.locator('code').filter({ hasText: /^9a4f/ })).toHaveText(/^(9a4f){16}$/);
+  await expect(identifiers.locator('code').filter({ hasText: /^(9a4f){16}$/ })).toHaveCount(1);
   await identifiers.evaluate(node => node.scrollIntoView({ block: 'end' }));
   await shot('object-page-attributes-zh.png');
-  await identifiers.getByText('标识符').click();
+  await identifiers.locator('summary').click();
 
+  await pane.locator('#ontology-object-history summary').click();
   const history = pane.getByRole('list', { name: '审核历史，最新在前' });
   await expect(history.locator('.ontology-event-title strong')).toHaveText([
     '将主语合并到此对象', '将宾语合并到此对象', '撤回决定', '解除宾语的对齐', '撤回决定', '拒绝', '接受', '将宾语合并到此对象', '以宾语新建此对象', '早期决定：已接受',
@@ -109,6 +110,50 @@ test('an aligned dataset object shows its identity, owner facts, relations, evid
   await shot('object-page-en.png');
 });
 
+test('the object catalog separates same-name identities and keeps a frozen source after filtering', async t => {
+  const { page, host, shot } = await open(t, {dossier: true, init: `(() => {
+    window.ontologySourceRequests = [];
+    window.addEventListener('message', ({data}) => {
+      if (data?.type !== 'pero:app:sdk' || data.operation !== 'open-research-source') return;
+      window.ontologySourceRequests.push(data.input.href);
+      window.postMessage({type: 'pero:app:sdk-result', id: data.id, ok: true}, '*');
+    });
+  })();`});
+  await expect(page.getByRole('tab', {name: '对象'})).toHaveAttribute('aria-selected', 'true');
+  const catalog = page.getByRole('complementary', {name: '项目对象'});
+  const search = catalog.getByRole('searchbox', {name: '搜索对象'});
+  await search.fill('Measurements');
+  const rows = catalog.getByRole('button');
+  await expect(rows).toHaveCount(2);
+  const stable = rows.filter({hasText: '已核实身份'});
+  const unresolved = rows.filter({hasText: '同名候选'});
+  await unresolved.click();
+  const pane = page.getByRole('region', {name: '对象页'});
+  await expect(pane.locator('.pero-inspector-status')).toContainText('同名候选');
+  assert.deepEqual(host.requests.filter(item => item.operation === 'object').at(-1).key,
+    {kind: 'label', conceptType: 'dataset', label: 'Measurements'});
+  await stable.click();
+  await expect(pane.locator('.pero-inspector-status')).toContainText('已核实身份');
+  await expect(stable).toHaveAttribute('aria-current', 'true');
+  assert.deepEqual(host.requests.filter(item => item.operation === 'object').at(-1).key, {kind: 'object', id: MEASUREMENTS});
+  const pending = pane.locator('#ontology-object-pending');
+  await pending.locator('summary').press('Enter');
+  await expect(pending.locator('blockquote')).toContainText('Unlike QM9');
+  await pending.getByRole('button', {name: /Graph Transformers.*第 4 页/}).click();
+  await expect.poll(() => page.evaluate(() => window.ontologySourceRequests)).toEqual([
+    'pero-app-location://paper-agent/main/paper/paper-graph-transformer/pdf/pdf-main/' + '3b'.repeat(32) + '/page/4',
+  ]);
+  await search.fill('no-such-object');
+  await expect(catalog.getByRole('status')).toHaveText('没有匹配的对象');
+  await expect(pane.getByRole('heading', {name: 'Measurements', exact: true})).toBeVisible();
+  await search.clear();
+  await page.setViewportSize({width: 640, height: 760});
+  await expect(search).toBeVisible();
+  await expect(pending.locator('summary')).toBeVisible();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await shot('object-dossier-narrow.png');
+});
+
 /** From Graph: select a relationship, focus its object end, then open that entity's page. */
 async function openFromGraph(page, relation, name) {
   await page.getByRole('tab', { name: '关系图' }).click();
@@ -128,7 +173,9 @@ test('an unresolved same-name dataset is compared with each existing object and 
   await expect(review.locator('.ontology-compare-actions')).toContainText('选择已有对象或另建对象，再写明理由。不会按名称自动合并。');
   const source = review.getByRole('article', { name: 'Measurements' });
   await expect(source).toContainText('未解析名称');
+  await pane.locator('.ontology-identifiers summary').click();
   await expect(pane.getByLabel('关键属性')).toContainText(/断言\s*3/);
+  await pane.locator('.ontology-identifiers summary').click();
   await expect(source.locator('blockquote')).toHaveText(/Message passing baseline uses the Measurements set/i);
   await expect(source.getByRole('button', { name: /Benchmarking Message Passing Networks.*第 3 页/ })).toBeVisible();
   const candidates = review.getByRole('radiogroup', { name: /同类型的已有对象/ }).getByRole('radio');
@@ -182,6 +229,7 @@ test('an unresolved same-name dataset is compared with each existing object and 
   assert.deepEqual(aligns[1].ends.map(end => end.assertionId + ':' + end.end), ['as-04:object', 'as-08:object', 'as-09:object']);
   assert.equal(aligns[1].reason, '三处引用都指向校准后的同一数据集');
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/已核实身份/);
+  await pane.locator('#ontology-object-history summary').click();
   await expect(pane.getByRole('list', { name: '审核历史，最新在前' }).locator('.ontology-event-title strong').first()).toHaveText('将宾语合并到此对象');
 });
 
@@ -204,14 +252,15 @@ test('the first load shows a skeleton, a failed load offers retry, and a failed 
   host.fail('view', 'Research Project storage is unavailable');
   await page.getByRole('button', { name: '刷新项目本体' }).click();
   await expect(page.getByText('刷新失败，仍显示上次加载的本体。Research Project storage is unavailable')).toBeVisible();
-  await expect(page.getByRole('complementary', { name: '关系' }).getByRole('button')).not.toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '项目对象' }).getByRole('button')).not.toHaveCount(0);
 });
 
 test('a failed object reload keeps the loaded page and its open reason dialog, and Retry recovers', async t => {
   const { page, host } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
-  await pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' }).getByRole('button', { name: '接受' }).click();
+  await pane.locator('#ontology-object-pending summary').click();
+  await pane.locator('#ontology-object-pending').getByRole('button', { name: '接受' }).click();
   const dialog = page.getByRole('dialog', { name: '接受断言' });
   await dialog.getByRole('textbox', { name: '理由' }).fill('尚未提交的理由');
 
@@ -221,7 +270,7 @@ test('a failed object reload keeps the loaded page and its open reason dialog, a
   await expect(page.getByText('刷新失败，仍显示上次加载的对象。Research Project storage is unavailable')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: '无法加载此对象' })).toHaveCount(0);
   await expect(pane.getByRole('heading', { level: 2, name: 'Measurements' })).toBeVisible();
-  await expect(pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem')).toHaveCount(3);
+  await expect(pane.locator('.ontology-dossier-rows > li')).toHaveCount(3);
   await expect(dialog.getByRole('textbox', { name: '理由' })).toHaveValue('尚未提交的理由');
 
   await dialog.getByRole('button', { name: '取消' }).click();
@@ -270,6 +319,7 @@ test('shows a material-backed pending assertion and its frozen quotation', async
   const { page, appearance, shot } = await open(t, { host: ontologyHost({
     assertions: proof?.assertions ?? [assertion], projectTitle: proof?.project?.title ?? 'Battery model sources',
   }) });
+  await page.getByRole('tab', {name: '关系图'}).click();
   const relations = page.getByRole('complementary', { name: '关系' });
   await relations.getByRole('button').filter({ hasText: assertion.triple.object }).click();
   const evidence = page.getByRole('complementary', { name: '原文证据' });
@@ -374,7 +424,8 @@ test('accepting a pending reference records it at the top of the timeline and up
   const { page, host, appearance, theme, shot } = await open(t, { location: datasetPage });
   const pane = page.getByRole('region', { name: '对象页' });
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*2\s*待审核\s*1/);
-  const pending = pane.getByRole('list', { name: '证据与引用' }).getByRole('listitem').filter({ hasText: 'Unlike QM9' });
+  const pending = pane.locator('#ontology-object-pending');
+  await pending.locator('summary').click();
   const accept = pending.getByRole('button', { name: '接受' });
   await accept.click();
   const dialog = page.getByRole('dialog', { name: '接受断言' });
@@ -390,6 +441,7 @@ test('accepting a pending reference records it at the top of the timeline and up
   assert.deepEqual(host.requests.filter(request => request.operation === 'review').map(({ assertionId, choice, reason }) => ({ assertionId, choice, reason })),
     [{ assertionId: 'as-11', choice: 'accept', reason: '原文明确对比了两个数据集' }]);
   await expect(pane.locator('.pero-inspector-status')).toHaveText(/已接受\s*3/);
+  await pane.locator('#ontology-object-history summary').click();
   const first = pane.getByRole('list', { name: '审核历史，最新在前' }).getByRole('listitem').first();
   await expect(first.locator('.ontology-event-title strong')).toHaveText('接受');
   await expect(first.locator('q')).toHaveText('原文明确对比了两个数据集');
