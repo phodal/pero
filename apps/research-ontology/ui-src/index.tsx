@@ -68,7 +68,7 @@ export default function ProjectOntology() {
 
 function OntologyWorkspace({ location }: { location: Location }) {
   const { t, locale } = useAppI18n(messages);
-  const { active, ontologySidebar } = useAppContext();
+  const { active, ontologySidebar, ontologyCitation } = useAppContext();
   const projectId = location.projectId;
   const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
   const [loading, setLoading] = useState(true);
@@ -188,14 +188,14 @@ function OntologyWorkspace({ location }: { location: Location }) {
       to: () => measureTag.current ? measureTag.current(id) : undefined});
   }
 
-  function openSource(href: string) {
-    void requestAppShell('open-research-source', { href })
+  function openSource(href: string, citation?: {relation: string; quote: string}) {
+    void requestAppShell('open-research-source', ontologyCitation && citation ? { href, citation } : { href })
       .catch(reason => setSourceError(reason instanceof Error ? reason.message : String(reason)));
   }
 
-  const openEvidence = (source: EvidenceSource) => {
+  const openEvidence = (source: EvidenceSource, citation?: {relation: string; quote: string}) => {
     if (source.kind !== 'material') openSource('pero-app-location://paper-agent/main/paper/' + source.paperId
-      + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page);
+      + '/pdf/' + source.documentId + '/' + source.fileDigest + '/page/' + source.page, citation);
   };
   const loadObject = (key: ObjectKey) => projectRequest<ObjectPage>({ operation: 'object', projectId, key });
   const refresh = () => {

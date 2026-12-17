@@ -39,7 +39,7 @@ import {setActiveIconTheme,type IconThemePackage} from '../../../icons/theme';
 export {getActiveIconTheme} from '../../../icons/theme';
 export type {IconThemePackage} from '../../../icons/theme';
 
-export type AppContext = { locale: 'en' | 'zh-CN'; dark: boolean; active: boolean; projectId?: string | null; hostColumnHeader?: boolean; nativeResearchWorkspace?: boolean; ontologySidebar?: boolean; appearance?: AppearanceSnapshot; iconTheme?:IconThemePackage|null; name?: string; version?: string; slots?: string[]; permissions?: { api: string[]; events: string[]; host: string[] } };
+export type AppContext = { locale: 'en' | 'zh-CN'; dark: boolean; active: boolean; projectId?: string | null; hostColumnHeader?: boolean; nativeResearchWorkspace?: boolean; ontologySidebar?: boolean; ontologyCitation?: boolean; appearance?: AppearanceSnapshot; iconTheme?:IconThemePackage|null; name?: string; version?: string; slots?: string[]; permissions?: { api: string[]; events: string[]; host: string[] } };
 const Context = createContext<AppContext>({ locale: 'en', dark: false, active: true });
 
 /** The parent owns context; the App frame never receives Desktop credentials. */
@@ -59,6 +59,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const projectId = typeof value.projectId === 'string' || value.projectId === null ? value.projectId : undefined;
       const nativeResearchWorkspace = value.nativeResearchWorkspace === true;
       const ontologySidebar = value.ontologySidebar === true;
+      const ontologyCitation = value.ontologyCitation === true;
       // Locale, activity and theme mode stay usable when an optional palette is incompatible.
       setContext(previous => {
         if (
@@ -69,9 +70,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           && previous.hostColumnHeader === (value.hostColumnHeader === true)
           && previous.nativeResearchWorkspace === nativeResearchWorkspace
           && previous.ontologySidebar === ontologySidebar
+          && previous.ontologyCitation === ontologyCitation
           && JSON.stringify(previous.appearance) === JSON.stringify(appearance)
         ) return previous;
-        return { ...previous, locale: value.locale, dark: value.dark, active: value.active, projectId, hostColumnHeader: value.hostColumnHeader === true, nativeResearchWorkspace, ontologySidebar, appearance, iconTheme: previous.iconTheme };
+        return { ...previous, locale: value.locale, dark: value.dark, active: value.active, projectId, hostColumnHeader: value.hostColumnHeader === true, nativeResearchWorkspace, ontologySidebar, ontologyCitation, appearance, iconTheme: previous.iconTheme };
       });
     };
     const stopAppUse = installAppUseBridge();

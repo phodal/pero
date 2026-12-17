@@ -13,7 +13,7 @@ const reviewStates = ['needs_review', 'accepted', 'rejected'];
 type EvidenceActions = {
   reviewing: boolean;
   review: Review;
-  openEvidence: (source: EvidenceSource) => void;
+  openEvidence: (source: EvidenceSource, citation?: {relation: string; quote: string}) => void;
   t: Translate;
 };
 
@@ -244,7 +244,7 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
         showHint options={group.assertions.map(item => ({
           value: item.id, label: item.evidence.title, hint: t('evidenceHint', {status: t(reviewStatus(item)), source: sourceLabel(item.evidence.source, t)}),
         }))}/>}
-      {row.evidence.source.kind !== 'material' && <Button variant="secondary" onClick={() => openEvidence(row.evidence.source)}>
+      {row.evidence.source.kind !== 'material' && <Button variant="secondary" onClick={() => openEvidence(row.evidence.source, {relation: assertionText(row, t), quote: row.evidence.quote})}>
         <Icon name="external-link"/>{t('readOriginal')}
       </Button>}
       <ReviewActions key={row.id} assertionId={row.id} status={status} busy={reviewing} review={review} t={t}/>

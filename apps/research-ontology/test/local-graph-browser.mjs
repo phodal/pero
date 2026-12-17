@@ -65,3 +65,24 @@ test('local graph opens on exact neighbors; clicking a claim opens only its evid
   await page.getByRole('button', {name: '完整图谱'}).click();
   await expect(page.getByRole('complementary', {name: '关系'})).toBeVisible();
 });
+
+test('native presentation gets only the selected relation and quote with the frozen page', async t => {
+  const { page, post } = await open(t, {init: `(() => {
+    window.citationRequests = [];
+    window.addEventListener('message', ({data}) => {
+      if (data?.type !== 'pero:app:sdk' || data.operation !== 'open-research-source') return;
+      window.citationRequests.push(data.input);
+      window.postMessage({type: 'pero:app:sdk-result', id: data.id, ok: true}, '*');
+    });
+  })();`});
+  await post({type: 'pero:app:context', context: {locale: 'zh-CN', dark: false, active: true, ontologyCitation: true}});
+  await page.getByRole('button', {name: '选择关系'}).click();
+  await page.getByRole('option', {name: /Measurements 比较 QM9/}).click();
+  const tray = page.getByRole('complementary', {name: '原文证据'});
+  const quote = await tray.locator('blockquote').textContent();
+  await tray.getByRole('button', {name: '查看原文'}).click();
+  await expect.poll(() => page.evaluate(() => window.citationRequests)).toEqual([{
+    href: 'pero-app-location://paper-agent/main/paper/paper-graph-transformer/pdf/pdf-main/' + '3b'.repeat(32) + '/page/4',
+    citation: {relation: 'Measurements 比较 QM9', quote},
+  }]);
+});
