@@ -8,7 +8,7 @@ use gpui_kit::{base::ElementExt, component::{notification::Notification, WindowE
 use gpui_webview::WebView;
 use pero_contracts::HostEvent;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
 
 /// Cover stays up until the App posts `pero:app:ready`, then fades before the
 /// native page is shown. The page paints above GPUI, so revealing it earlier
@@ -44,7 +44,7 @@ pub(crate) struct NativeAppPage {
     pending: std::collections::HashSet<String>,
     canvas_owner: bool,
     pub(crate) panel_size: Size<Pixels>,
-    docling_live: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    app_live: Arc<AtomicBool>,
     #[allow(dead_code)]
     paper_chat: Option<Subscription>,
     _paper_link: Option<Subscription>,
@@ -52,16 +52,6 @@ pub(crate) struct NativeAppPage {
 }
 pub(crate) struct NativeAppMessage(pub Value);
 impl EventEmitter<NativeAppMessage> for NativeAppPage {}
-const BRIDGE: &str = r#"
-addEventListener('message',event=>{
- if(event.source!==window)return;
- const message=event.data;
- if(!message||typeof message.type!=='string')return;
- if(message.type==='pero:app:panel-slot'||message.type==='pero:app:sdk'||message.type==='pero:app:examples'||message.type==='pero:app:ready'||message.type==='pero:app:window-modal'||message.type==='pero:app:chat'||message.type==='pero:artifact:compose'||message.type==='pero:artifact:select'||message.type==='pero:artifact:inline-action'||message.type==='pero:app-use:result'||message.type==='pero:app:open-session')window.ipc.postMessage(JSON.stringify(message));
- if(message.type==='pero:app:chat-slot')window.postMessage({type:'pero:app:chat-slot-result',id:message.id,active:false},'*');
-});
-addEventListener('pointerdown',()=>window.ipc.postMessage('{"type":"focus"}'),true);
-"#;
 impl NativeAppPage {
     pub(crate) fn sync_panel_bounds(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let size_changed = self.panel_size != bounds.size;
@@ -109,71 +99,8 @@ impl NativeAppPage {
             return Self::paper_workspace(paper_layout.unwrap_or_default(), window, cx);
         }
         let (sender, receiver) = async_channel::unbounded();
-        let loads = sender.clone();
-        let links = sender.clone();
-        let popups = sender.clone();
-        let client = crate::native::apps();
-        let owner = name.clone();
-        let docling_live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        #[cfg(target_os = "macos")]
-        let (ipc_client, ipc_owner, ipc_live, ipc_replies) = (client.clone(), name.clone(), docling_live.clone(), sender.clone());
-        #[cfg(target_os = "macos")]
-        let ipc_generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let protocol_live = docling_live.clone();
-        let allowed = format!("pero-app://{name}/");
-        let ipc_origin = allowed.clone();
-        let builder = wry::WebViewBuilder::new()
-            .with_url(format!("pero-app://{name}/{entry}"))
-            .with_initialization_script_for_main_only(BRIDGE, true)
-            .with_initialization_script_for_main_only(include_str!("native_shortcuts.js"), true);
-        #[cfg(target_os = "macos")]
-        let builder = builder.with_initialization_script_for_main_only(include_str!("native_docling_bridge.js"), true);
-        let builder = builder
-            .with_asynchronous_custom_protocol("pero-app".into(), move |_, request, responder| {
-                let client = client.clone();
-                let name = owner.clone();
-                let live = protocol_live.clone();
-                std::thread::spawn(move || responder.respond(client.serve_scoped(&name, request,
-                    || live.load(std::sync::atomic::Ordering::Acquire))));
-            })
-            .with_navigation_handler(move |uri| {
-                if uri.starts_with(&allowed) || frame_origins.iter().any(|origin| uri == *origin || uri.strip_prefix(origin).is_some_and(|tail| tail.starts_with('/'))) {
-                    return true;
-                }
-                let _ = links.try_send(json!({"type":"link","url":uri}));
-                false
-            })
-            .with_new_window_req_handler(move |uri, _| {
-                let _ = popups.try_send(json!({"type":"link","url":uri}));
-                wry::NewWindowResponse::Deny
-            })
-            .with_on_page_load_handler(move |event, _| {
-                if matches!(event, wry::PageLoadEvent::Finished) {
-                    let _ = loads.try_send(json!({"type":"loaded"}));
-                }
-            })
-            .with_ipc_handler(move |request| {
-                if request.body().len() <= 256_000 {
-                    if let Ok(message) = serde_json::from_str::<Value>(request.body()) {
-                        #[cfg(target_os = "macos")]
-                        if message["type"] == "pero:docling:request" {
-                            let (client, owner, live, replies) = (ipc_client.clone(), ipc_owner.clone(), ipc_live.clone(), ipc_replies.clone());
-                            let generation = ipc_generation.clone();
-                            let received = generation.load(std::sync::atomic::Ordering::Acquire);
-                            std::thread::spawn(move || {
-                                if let Some(reply) = client.docling_from_frame(&owner, request,
-                                    || live.load(std::sync::atomic::Ordering::Acquire) && generation.load(std::sync::atomic::Ordering::Acquire) == received,
-                                    || { generation.fetch_add(1, std::sync::atomic::Ordering::AcqRel); }) {
-                                    let _ = replies.try_send(reply);
-                                }
-                            });
-                            return;
-                        }
-                        if !request.uri().to_string().starts_with(&ipc_origin) { return; }
-                        let _ = sender.try_send(message);
-                    }
-                }
-            });
+        let app_live = Arc::new(AtomicBool::new(true));
+        let builder = crate::native_app_webview::builder(&name, &entry, frame_origins, app_live.clone(), sender);
         let (view, error) = match WebView::build(builder, window, cx) {
             Ok(mut view) => {
                 #[cfg(target_os = "macos")]
@@ -243,7 +170,7 @@ impl NativeAppPage {
             pending: Default::default(),
             canvas_owner: name == "notebook",
             panel_size: Size::default(),
-            docling_live,
+            app_live,
             paper_chat: None,
             _paper_link: None,
             _paper_return: None,
@@ -283,7 +210,7 @@ impl NativeAppPage {
             pending: Default::default(),
             canvas_owner: false,
             panel_size: Size::default(),
-            docling_live: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            app_live: Arc::new(AtomicBool::new(false)),
             paper_chat: Some(paper_chat),
             _paper_return: Some(cx.subscribe(&paper, |_, _, _: &crate::paper_workspace::ReturnToOntology, cx| {
                 cx.emit(NativeAppMessage(json!({"type":"pero:app:return-to-ontology"})));
@@ -446,7 +373,7 @@ impl Drop for NativeAppPage {
     fn drop(&mut self) {
         // A request queued before tab close may not reach prepare until later.
         // Its native confirmation must still be refused after the owner is gone.
-        self.docling_live.store(false, std::sync::atomic::Ordering::Release);
+        self.app_live.store(false, Ordering::Release);
         if self.canvas_owner { crate::native::apps().cancel_canvas_confirmation(); }
     }
 }
@@ -799,7 +726,7 @@ impl Workbench {
                 panel: panel.clone(),
             }) || embedded.contains(&(name.clone(),panel.clone()))) && self.apps.retains_panel(name, panel);
             if !keep {
-                page.view.read(cx).docling_live.store(false, std::sync::atomic::Ordering::Release);
+                page.view.read(cx).app_live.store(false, Ordering::Release);
                 if name == "notebook" { crate::native::apps().cancel_canvas_confirmation(); }
             }
             keep
