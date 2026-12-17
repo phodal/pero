@@ -168,6 +168,16 @@ pub(crate) fn sidebar_environment<'a>(
     preparation.filter(|value| value.activity().is_some() && !surface_shows_preparation)
 }
 
+/// App-owned ontology destinations mirrored into the single native sidebar.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OntologyView {
+    #[default]
+    Graph,
+    Object,
+    Schema,
+}
+
 #[derive(Default)]
 pub(crate) struct AppCatalog {
     pub entries: Vec<InstalledApp>,
@@ -181,6 +191,8 @@ pub(crate) struct AppCatalog {
     pub preparation: Option<AppPreparationView>,
     pub project_insights_requested: bool,
     pub paper_destinations_collapsed: bool,
+    pub ontology_destinations_collapsed: bool,
+    pub ontology_view: OntologyView,
 }
 
 impl AppCatalog {

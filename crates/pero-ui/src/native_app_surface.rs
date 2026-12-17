@@ -483,6 +483,15 @@ pub(crate) struct RetainedApp {
     _paper_sidebar: Option<Subscription>,
 }
 impl Workbench {
+    pub(crate) fn set_native_ontology_view(&mut self, destination: crate::apps::OntologyView, cx: &mut Context<Self>) {
+        let key = ("research-ontology".to_owned(), "main".to_owned());
+        if let Some(page) = self.native_app_pages.get(&key) {
+            page.view.read(cx).send(json!({"type":"pero:app:ontology-view","view":destination}), cx);
+            self.apps.ontology_view = destination;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn active_native_paper(&self, cx: &App) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
         let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() else {
             return None;
@@ -708,6 +717,10 @@ impl Workbench {
                             anyhow::ensure!(this.chat.read(cx).chats.iter().any(|chat| chat.id == id), "Session is no longer available");
                             this.open_automation_session(id, cx);
                         }
+                        Some("ontology-view-changed") => {
+                            anyhow::ensure!(scope.app == "research-ontology" && scope.panel == "main", "Only Ontology owns its sidebar selection");
+                            this.apps.ontology_view = serde_json::from_value(input["view"].clone())?;
+                        }
                         Some("open-research-source") => {
                             anyhow::ensure!(scope.panel == "main", "This panel cannot open research evidence");
                             anyhow::ensure!(input.as_object().is_some_and(|value| value.len() == 1), "Invalid research source request");
@@ -875,6 +888,9 @@ impl Workbench {
                 #[cfg(all(feature = "native-shell", target_os = "macos"))]
                 if name == "paper-agent" && panel == "main" {
                     context["nativeResearchWorkspace"] = json!(true);
+                }
+                if name == "research-ontology" && panel == "main" {
+                    context["ontologySidebar"] = json!(!self.sidebar_collapsed);
                 }
                 if name == "insights" {
                     context["projectId"] = if active { json!(self.project_insights_id()) } else { view.context["projectId"].clone() };

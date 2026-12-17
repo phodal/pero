@@ -154,6 +154,9 @@ impl Workbench {
                     SidebarAction::TogglePaperDestinations => {
                         this.apps.paper_destinations_collapsed = !this.apps.paper_destinations_collapsed;
                     }
+                    SidebarAction::ToggleOntologyDestinations => {
+                        this.apps.ontology_destinations_collapsed = !this.apps.ontology_destinations_collapsed;
+                    }
                     SidebarAction::NewProject => {
                         this.projects_collapsed = false;
                         this.navigate(WorkbenchPage::Projects, cx);
