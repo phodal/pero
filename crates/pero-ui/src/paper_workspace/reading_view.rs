@@ -46,6 +46,9 @@ impl PaperWorkspace {
     }
 
     pub(super) fn reading_header(&self, reading: &super::OpenPaper, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(citation) = reading.ontology_citation.as_ref() {
+            return self.ontology_citation_header(reading, citation, cx);
+        }
         let modes = (!locks_text(reading)).then(|| self.reading_modes(cx));
         let pager = self.pinned_reader_tools(reading, cx);
         let ask = self.ask_control(cx);

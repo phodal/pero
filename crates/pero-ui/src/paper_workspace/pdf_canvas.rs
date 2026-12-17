@@ -314,8 +314,23 @@ impl PaperWorkspace {
         }
         let bytes = self.page_image.bytes.clone()?;
         let (width, height) = png_size(&bytes)?;
-        let (shown, shown_height) = page_extent(zoom, width, height)?;
+        let (mut shown, mut shown_height) = page_extent(zoom, width, height)?;
+        let chrome = Chrome::from_app(cx);
+        let citation = self.reading.as_ref().and_then(|reading| reading.ontology_citation.as_ref());
+        let desk_width = self.library_panel_width;
+        let notes_width = if self.page_image.notes_open && desk_width >= 760. { 320. } else { 0. };
+        let available_width = (desk_width - notes_width).min(chrome.geo(pero_theme::READER_MAX_WIDTH).into())
+            - 2. * f32::from(chrome.geo(pero_theme::SPACE_24));
+        if let Some(citation) = citation.filter(|source| source.fit && !previewing && available_width > 0. && self.reading_panel_height > 0.) {
+            let reserved = if citation.tray_open { 138. } else { 78. };
+            let available_height = (self.reading_panel_height - reserved).max(160.);
+            let ratio = width as f32 / height as f32;
+            shown = available_width.min(available_height * ratio);
+            shown_height = shown / ratio;
+        }
+        let centered = citation.is_some() && shown <= available_width;
         let fisher = if previewing { None } else { self.fisher_page_marker(&page_id, page, shown, shown_height, cx) };
+        let chrome = Chrome::from_app(cx);
         let bounds = self.page_image.bounds.clone();
         let marks = self.page_image.marks.clone();
         let saved = if previewing {
@@ -326,6 +341,9 @@ impl PaperWorkspace {
         let draft = self.page_image.draft.filter(|_| !previewing);
         let mut citation = if previewing { self.figure_mark(page) } else { self.reading.as_ref().filter(|reading| reading.focus_span.is_some_and(|span| span.0 == page)).map(|reading| reading.focus_regions.clone()).unwrap_or_default() };
         if !previewing {
+            if let Some(source) = self.reading.as_ref().and_then(|reading| reading.ontology_citation.as_ref()).filter(|source| source.pin.page == page) {
+                citation.extend_from_slice(&source.regions);
+            }
             if let Some(mark) = self.values.layout_mark.clone() {
                 let same = self.reading.as_ref().and_then(|reading| reading.pdf.as_ref()).is_some_and(|pdf| pdf.id == mark.document_id && pdf.file_digest == mark.file_digest && mark.page == page);
                 if same { citation.extend(mark.rects); }
@@ -375,7 +393,6 @@ impl PaperWorkspace {
                 }
             },
         ).absolute().top_0().left_0().size_full();
-        let chrome = Chrome::from_app(cx);
         let capturing = !previewing && self.page_image.capture;
         let selectable = capturing || (!previewing && !self.page_image.glyphs.is_empty());
         let mut image = img(std::sync::Arc::new(gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes)))
@@ -434,6 +451,7 @@ impl PaperWorkspace {
                 .id(("paper-pdf-frame", page as usize))
                 .flex()
                 .flex_col()
+                .when(centered, |el| el.items_center())
                 .gap(chrome.geo(SPACE_8))
                 .w_full()
                 .overflow_x_scroll()

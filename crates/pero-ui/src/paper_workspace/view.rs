@@ -1,3 +1,6 @@
+#[path = "citation_reader.rs"]
+mod citation_reader;
+pub(crate) use citation_reader::{OntologyCitation, ReturnToOntology};
 #[path = "app_location.rs"]
 mod app_location;
 #[path = "literature.rs"]
@@ -106,6 +109,7 @@ struct OpenPaper {
     passage: Option<PassageHit>,
     pdf: Option<super::model::PdfText>, pin_document: Option<String>, pin_digest: Option<String>,
     pdf_page: u32,
+    ontology_citation: Option<citation_reader::CitationReading>,
     pdf_zoom: u16,
     pdf_checked: bool, pdf_error: Option<String>,
     tex: Option<super::model::TexOverview>,
@@ -123,6 +127,7 @@ pub(crate) struct PaperWorkspace { #[cfg(feature = "native-probe")] probe_bounds
     sort: PaperSort,
     library_thumb: Option<library_home::LibraryThumb>,
     library_panel_width: f32,
+    reading_panel_height: f32,
     preview: Option<String>, inspector_pane: InspectorPane, inspector_paper: String,
     author_paper: Option<String>,
     summary: Option<inspector::PaperAbstract>,
@@ -265,6 +270,7 @@ impl PaperWorkspace {
             sort: PaperSort::Recent,
             library_thumb: None,
             library_panel_width: 0.,
+            reading_panel_height: 0.,
             preview: None, inspector_pane: InspectorPane::Overview, inspector_paper: String::new(),
             author_paper: None,
             summary: None,
@@ -432,7 +438,7 @@ impl PaperWorkspace {
         let generation = self.read_generation;
         self.leave_import(cx);
         self.record = None;
-        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pin_digest: None, pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
+        self.reading = Some(OpenPaper { id: id.clone(), generation, record: None, error: None, passage: None, pdf: None, pin_document: pin.as_ref().map(|(document, _)| document.clone()), pin_digest: None, ontology_citation: None, pdf_page: pin.as_ref().map(|(_, page)| *page).unwrap_or(1), pdf_zoom: super::pdf_page::PAGE_FIT, pdf_checked: false, pdf_error: None, tex: None, tex_preview: false, view: pin.as_ref().map(|_| super::model::ReadingView::Pdf), section: None, authors_open: false, raw_text: false, figures: Vec::new(), figure_generation: 0, focus_quote: None, focus_span: None, focus_regions: Vec::new(), numeric_id: None, numeric: None, numeric_note: None, numeric_busy: false, numeric_extracting: false, numeric_freezing: false, numeric_reporting: false, numeric_report: None });
         self.load_pdf(id.clone(), generation, cx);
         self.load_html(id.clone(), generation, cx);
         self.load_tex(id.clone(), generation, true, cx); if !self.revisions.loaded { self.load_revisions(cx); }
@@ -862,7 +868,14 @@ impl PaperWorkspace {
                     [action_button("paper-read-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
                         .on_click({
                             let id = reading.id.clone();
-                            cx.listener(move |this, _, _, cx| this.open_saved_paper(id.clone(), cx))
+                            let citation = reading.ontology_citation.clone();
+                            cx.listener(move |this, _, _, cx| {
+                                if let Some(citation) = citation.clone() {
+                                    this.open_pinned_citation(citation.pin, citation.origin, cx);
+                                } else {
+                                    this.open_saved_paper(id.clone(), cx);
+                                }
+                            })
                         })
                         .into_any_element()],
                     chrome,
@@ -876,6 +889,8 @@ impl PaperWorkspace {
         };
         let notes = reading.record.as_ref().and_then(|_| self.reading_note_column(reading, beside, cx));
         let fisher = self.fisher_review_tray(reading, cx);
+        let citation = self.ontology_citation_tray(reading, cx);
+        let jump = self.ontology_citation_jump(reading, cx);
         let chrome = Chrome::from_app(cx);
         div()
             .flex()
@@ -884,7 +899,9 @@ impl PaperWorkspace {
             .min_h_0()
             .overflow_hidden()
             .bg(chrome.palette.surface)
+            .when(reading.ontology_citation.is_some(), |el| el.bg(chrome.palette.surface_muted))
             .on_key_down(cx.listener(Self::reading_key))
+            .children(jump)
             .child(
                 div()
                     .flex()
@@ -917,6 +934,7 @@ impl PaperWorkspace {
                     .when_some(notes, |el, notes| el.child(notes)),
             )
             .children(fisher)
+            .children(citation)
             .into_any_element()
     }
 }
