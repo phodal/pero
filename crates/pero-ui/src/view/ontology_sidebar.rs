@@ -19,7 +19,7 @@ impl Workbench {
         let rows = [
             (OntologyView::Object, "ontology-sidebar-object", "research.ontology.object", "icons/database.svg"),
             (OntologyView::Graph, "ontology-sidebar-graph", "research.ontology.graph", "icons/network.svg"),
-            (OntologyView::Schema, "ontology-sidebar-schema", "research.ontology.schema", "icons/layers.svg"),
+            (OntologyView::Schema, "ontology-sidebar-schema", "research.ontology.schema", "icons/layout-grid.svg"),
         ].into_iter().map(|(destination, id, label, icon)| {
             let owner = owner.clone();
             let row = pero_theme::sidebar_row(id, self.t(label), None, None, self.apps.ontology_view == destination,

@@ -108,6 +108,7 @@ export const messages = {
   fullGraph: { en: 'Full graph', zh: '完整图谱' },
   localGraph: { en: 'Local graph', zh: '局部图谱' },
   readOriginal: { en: 'Open source', zh: '查看原文' },
+  pendingEdgeLabel: { en: '{predicate} · Needs review', zh: '{predicate} · 待审核' },
   closeEvidence: { en: 'Close evidence', zh: '关闭证据' },
   inspectEvidence: { en: 'Inspect evidence', zh: '查看证据' },
   noReviewedRelationships: { en: 'No reviewed relationships yet.', zh: '还没有审核过的关系。' },

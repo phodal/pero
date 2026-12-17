@@ -307,7 +307,8 @@ export function GraphCanvas({ data, selected, focused, mode, anchor, settling, o
     const elements: ElementDefinition[] = [
       ...data.nodes.map(node => ({data: {...node, label: labels.get(node.id), ...boxes.get(node.id)}})),
       ...data.edges.map(({id, source, target, predicate, evidenceCount, rejected, pending}) => ({data: {
-        id, source, target, label: evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
+        id, source, target, label: anchor && pending ? t('pendingEdgeLabel', {predicate: t(predicate)})
+          : evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
         ...(rejected ? {rejected: true} : {}), ...(anchor && pending ? {pending: true} : {}), ...(showEdgeLabels ? {labelVisible: true} : {}),
       }})),
     ];
@@ -337,7 +338,7 @@ export function GraphCanvas({ data, selected, focused, mode, anchor, settling, o
         for (const [side, nodes] of [[-1, left], [1, right]] as const) {
           nodes.forEach((node, index) => {
             const width = boxes.get(node.id)?.width ?? 0;
-            positions[node.id] = {x: side * (centre / 2 + width / 2 + 135), y: (index - (nodes.length - 1) / 2) * 100};
+            positions[node.id] = {x: side * (centre / 2 + width / 2 + 198), y: (index - (nodes.length - 1) / 2) * 145};
           });
         }
       }
