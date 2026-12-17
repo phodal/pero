@@ -63,6 +63,14 @@ impl PaperWorkspace {
     }
 
     pub(super) fn open_pinned_page(&mut self, pin: PinnedPage, resume: bool, cx: &mut Context<Self>) {
+        self.open_pinned_reading(pin, resume, None, cx);
+    }
+
+    pub(super) fn open_pinned_citation(&mut self, pin: PinnedPage, citation: super::OntologyCitation, cx: &mut Context<Self>) {
+        self.open_pinned_reading(pin, false, Some(citation), cx);
+    }
+
+    fn open_pinned_reading(&mut self, pin: PinnedPage, resume: bool, citation: Option<super::OntologyCitation>, cx: &mut Context<Self>) {
         self.focus_generation = self.focus_generation.wrapping_add(1);
         let focus = self.focus_generation;
         let read = self.read_generation;
@@ -83,7 +91,9 @@ impl PaperWorkspace {
                 if this.read_generation != read || this.focus_generation != focus { return; }
                 match loaded {
                     Ok(pin) => {
+                        let source = citation.map(|origin| super::citation_reader::CitationReading::new(pin.clone(), origin));
                         this.open_verified_pdf(pin, cx);
+                        if let Some(reading) = this.reading.as_mut() { reading.ontology_citation = source; }
                         if resume {
                             if let Some(reading) = this.reading.as_mut() {
                                 // The PDF loader restores the locally saved mode, zoom and scroll
@@ -92,7 +102,10 @@ impl PaperWorkspace {
                             }
                         }
                     }
-                    Err(error) => this.pin_error = Some(error),
+                    Err(error) => {
+                        if citation.is_some() { this.reading = None; }
+                        this.pin_error = Some(error);
+                    }
                 }
                 cx.notify();
             });
@@ -134,7 +147,9 @@ impl PaperWorkspace {
                 };
                 let located = this.reading.as_ref().is_some_and(|reading| reading.focus_span.is_some());
                 let quote = this.reading.as_ref().and_then(|reading| reading.focus_quote.clone()).unwrap_or_default();
-                let found = if located { None } else { pdf.as_ref().and_then(|pdf| quote_focus(&pdf.pages, &quote)) };
+                let citation = this.reading.as_ref().and_then(|reading| reading.ontology_citation.as_ref());
+                let exact = citation.and_then(|source| pdf.as_ref().and_then(|pdf| source.focus(&pdf.pages)));
+                let found = if located || citation.is_some() { None } else { pdf.as_ref().and_then(|pdf| quote_focus(&pdf.pages, &quote)) };
                 let figure_generation = this.reading.as_mut().map(|reading| {
                     reading.pdf_checked = true; reading.pdf_error = failed;
                     reading.pdf = pdf;
@@ -149,6 +164,12 @@ impl PaperWorkspace {
                     }
                 }
                 this.restore_place();
+                if let Some((page, start, end)) = exact {
+                    if let Some((document, digest)) = this.reading.as_ref().and_then(|reading| reading.pdf.as_ref())
+                        .map(|pdf| (pdf.id.clone(), pdf.file_digest.clone())) {
+                        this.locate_pdf_range(&document, &digest, (page, start, end), true, cx);
+                    }
+                }
                 this.touch_object();
                 this.note_fisher(cx);
                 if this.queued_ask { this.ask_open_paper(cx); }
@@ -228,7 +249,13 @@ impl PaperWorkspace {
         let Some(reading) = self.reading.as_ref() else { return };
         let Some(hit) = reading.passage.clone() else { return };
         let (Some(page), Some(start), Some(end)) = (hit.page, hit.start, hit.end) else { return };
-        let Some(body) = highlight_locate_request(&hit.document_id, &hit.digest, page, start, end) else { return };
+        self.locate_pdf_range(&hit.document_id, &hit.digest, (page, start, end), false, cx);
+    }
+
+    fn locate_pdf_range(&mut self, document: &str, digest: &str, range: (u32, usize, usize), citation: bool, cx: &mut Context<Self>) {
+        let (page, start, end) = range;
+        let Some(reading) = self.reading.as_ref() else { return };
+        let Some(body) = highlight_locate_request(document, digest, page, start, end) else { return };
         let generation = reading.generation;
         let paper_id = reading.id.clone();
         let apps = crate::native::apps();
@@ -239,7 +266,15 @@ impl PaperWorkspace {
             }).await;
             let _ = this.update(cx, |this, cx| {
                 let Some(reading) = this.reading.as_mut() else { return };
-                if reading.generation != generation || reading.id != paper_id || reading.focus_span != Some((page, start, end)) { return; }
+                if reading.generation != generation || reading.id != paper_id { return; }
+                if citation {
+                    if let (Some(source), Ok(regions)) = (reading.ontology_citation.as_mut(), located) {
+                        source.regions = regions;
+                    }
+                    cx.notify();
+                    return;
+                }
+                if reading.focus_span != Some(range) { return; }
                 match located {
                     Ok(regions) => reading.focus_regions = regions,
                     Err(error) => this.show_pdf_action(error, true),
@@ -518,17 +553,19 @@ fn page_focus(reading: &super::OpenPaper, page: u32) -> Option<(usize, usize)> {
             .into_any_element()
     }
 
-    fn step_pdf_zoom(&mut self, toward: i8, cx: &mut Context<Self>) {
+    pub(super) fn step_pdf_zoom(&mut self, toward: i8, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = page_zoom(reading.pdf_zoom, toward);
+        if let Some(citation) = reading.ontology_citation.as_mut() { citation.fit = false; }
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.remember_place();
         cx.notify();
     }
 
-    fn fit_pdf_zoom(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn fit_pdf_zoom(&mut self, cx: &mut Context<Self>) {
         let Some(reading) = self.reading.as_mut() else { return };
         reading.pdf_zoom = PAGE_FIT;
+        if let Some(citation) = reading.ontology_citation.as_mut() { citation.fit = true; }
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.remember_place();
         cx.notify();

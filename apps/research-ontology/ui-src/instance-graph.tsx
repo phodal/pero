@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Button, EmptyIllustration, EmptyState, Icon, IconButton, SearchField, Select } from '@pero/app-sdk/ui';
 import { GraphCanvas, type MeasureTag } from './graph-canvas';
-import { keyId, reviewStatus, type Knowledge, type ObjectKey, type EvidenceSource, type Translate, type VerifiedAlignment } from './ontology';
+import { assertionText, keyId, reviewStatus, type Knowledge, type ObjectKey, type EvidenceSource, type Translate, type VerifiedAlignment } from './ontology';
 import { EvidenceLocation, sourceLabel } from './evidence-source';
-import { instanceGraph, type EntityNode, type RelationGroup } from './relation-graph';
+import { instanceGraph, neighborhood, type EntityNode, type RelationGroup } from './relation-graph';
 import { ReviewActions, type Review } from './review';
 import { onStage, type Shape } from './shared-motion';
 import { IdentityBadge, ReviewMark, ReviewStatusText, TypeGlyph } from './status';
@@ -13,7 +13,7 @@ const reviewStates = ['needs_review', 'accepted', 'rejected'];
 type EvidenceActions = {
   reviewing: boolean;
   review: Review;
-  openEvidence: (source: EvidenceSource) => void;
+  openEvidence: (source: EvidenceSource, citation?: {relation: string; quote: string}) => void;
   t: Translate;
 };
 
@@ -21,15 +21,18 @@ type EvidenceActions = {
 export type OpenedTag = { shape: Shape; label: string };
 
 /** The focused tag lives with the workspace's owner: the Graph tab unmounts while an object page is open, and Back returns to it. */
-export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, settling, onSettled, focusedId, setFocusedId, measureRef, takeFocus, t }: EvidenceActions & {
+export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, openObject, settling, onSettled, focusedId, setFocusedId, measureRef, takeFocus, overview, setOverview, t }: EvidenceActions & {
   knowledge: Knowledge; openObject: (key: ObjectKey, from?: OpenedTag) => void; settling?: VerifiedAlignment; onSettled: () => void;
-  focusedId: string; setFocusedId: (id: string) => void; measureRef: React.MutableRefObject<MeasureTag | null>; takeFocus: () => boolean;
+  overview: boolean; setOverview: (value: boolean) => void; focusedId: string; setFocusedId: (id: string) => void; measureRef: React.MutableRefObject<MeasureTag | null>; takeFocus: () => boolean;
 }) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
   const [selectedId, setSelectedId] = useState('');
+  const [objectQuery, setObjectQuery] = useState('');
+  const localGraph = useRef<HTMLDivElement>(null);
   const data = useMemo(() => {
+    if (!overview) return instanceGraph(knowledge.assertions);
     const search = query.trim().toLocaleLowerCase();
     return instanceGraph(knowledge.assertions.filter(row => {
       const { subject, subjectType, predicate, object, objectType } = row.triple;
@@ -38,8 +41,19 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         && (!search || [subject, object, row.subject.label, row.object.label, predicate, t(predicate), row.evidence.title]
           .some(value => value.toLocaleLowerCase().includes(search)));
     }));
-  }, [knowledge.assertions, query, status, t, type]);
-  const focused = data.nodes.find(node => node.id === focusedId);
+  }, [knowledge.assertions, overview, query, status, t, type]);
+  const defaultNode = useMemo(() => {
+    if (overview) return undefined;
+    const counts = new Map<string, number>();
+    for (const edge of data.edges) {
+      counts.set(edge.source, (counts.get(edge.source) ?? 0) + 1);
+      if (edge.target !== edge.source) counts.set(edge.target, (counts.get(edge.target) ?? 0) + 1);
+    }
+    return data.nodes.filter(node => node.identity === 'verified')
+      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))[0] ?? data.nodes[0];
+  }, [data, overview]);
+  const focused = data.nodes.find(node => node.id === focusedId) ?? defaultNode;
+  const local = useMemo(() => focused && !overview ? neighborhood(data, focused.id) : data, [data, focused, overview]);
   const edges = focused ? data.edges.filter(edge => edge.source === focused.id || edge.target === focused.id) : data.edges;
   const selected = edges.find(edge => edge.id === selectedId) ?? (focused ? undefined : edges[0]);
   /* Opening from the graph starts the page title from the tag when the tag is in view. */
@@ -64,9 +78,65 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
     setSelectedId(id);
   }
 
+  if (!overview) {
+    const query = objectQuery.trim().toLocaleLowerCase();
+    const matches = query ? data.nodes.filter(node => node.label.toLocaleLowerCase().includes(query) || node.id.toLocaleLowerCase().includes(query)) : [];
+    const closeEvidence = () => {
+      setSelectedId('');
+      localGraph.current?.querySelector<HTMLElement>('.ontology-graph')?.focus();
+    };
+    return <div className="ontology-local-workbench" ref={localGraph} onKeyDown={event => {
+      if (event.key === 'Escape' && selected && !objectQuery && !(event.target as HTMLElement).closest('dialog,[role=dialog]')) {
+        event.preventDefault();
+        closeEvidence();
+      }
+    }}>
+      <header className="ontology-local-header">
+        <div className="ontology-local-identity">
+          <h2>{focused?.label ?? t('graph')}</h2>
+          {focused && <div className="ontology-local-meta"><TypeGlyph kind={focused.kind}/>{t(focused.kind)}
+            <IdentityBadge status={focused.identity} t={t}/></div>}
+        </div>
+        <div className="ontology-local-tools">
+          <div className="ontology-local-search">
+            <SearchField aria-label={t('searchObjects')} placeholder={t('searchObjects')} value={objectQuery}
+              onChange={event => setObjectQuery(event.target.value)} onKeyDown={event => {
+                if (event.key === 'Escape' && objectQuery) { event.stopPropagation(); setObjectQuery(''); }
+              }}/>
+            {query && <div className="ontology-local-matches" aria-label={t('objects')}>
+              {matches.length ? matches.map(item => <Button key={item.id} variant="ghost" onClick={() => {
+                focusNode(item.id);
+                setObjectQuery('');
+                localGraph.current?.querySelector<HTMLElement>('.ontology-graph')?.focus();
+              }}><TypeGlyph kind={item.kind}/>{item.label}
+                <IdentityBadge status={item.identity} t={t}/>
+                {item.key.kind === 'object' && matches.some(other => other.id !== item.id && other.label === item.label && other.key.kind === 'object')
+                  && <code>{item.key.id.slice(-8)}</code>}
+              </Button>) : <p className="ontology-quiet" role="status">{t('noMatchingObjects')}</p>}
+            </div>}
+          </div>
+          {local.edges.length > 0 && <Select label={t('chooseRelation')} value={selected?.id ?? ''} onChange={selectEdge}
+            triggerLabel={t('chooseRelation')} options={local.edges.map(edge => ({
+              value: edge.id, label: assertionText(edge.assertions[0], t), hint: t(edge.status),
+            }))} showHint/>}
+          <Button variant="ghost" onClick={() => {setSelectedId(''); setFocusedId(''); setOverview(true);}}>{t('fullGraph')}</Button>
+        </div>
+      </header>
+      {local.edges.length ? <GraphCanvas key="neighborhood" data={local} selected={selected?.id} focused={focused?.id} anchor={focused?.id}
+        onSelectEdge={selectEdge} onSelectNode={focusNode} measureRef={measureRef} takeFocus={takeFocus}
+        settling={settling} onSettled={onSettled}
+        onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) open(node.key); }} t={t}/> :
+        <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
+          <EmptyState icon={<EmptyIllustration kind="connections"/>} heading={t('emptyHeading')} description={t('empty')}/>
+        </section>}
+      {selected && <EvidenceInspector key={selected.id} group={selected} reviewing={reviewing} review={review}
+        openEvidence={openEvidence} focusNode={focusNode} openObject={open} close={closeEvidence} t={t}/>}
+    </div>;
+  }
   return <div className="ontology-workbench">
     <aside className="ontology-sidebar" aria-label={t('relationships')}>
       <div className="ontology-filters">
+        <Button variant="ghost" onClick={() => {setSelectedId(''); setOverview(false);}}>{t('localGraph')}</Button>
         <SearchField aria-label={t('search')} placeholder={t('searchHint')} value={query} onChange={event => setQuery(event.target.value)}/>
         <div className="ontology-selectors">
           <Select value={type} onChange={setType} label={t('filterType')} triggerLabel={type ? t(type) : t('type')} options={[
@@ -98,7 +168,7 @@ export function GraphWorkspace({ knowledge, reviewing, review, openEvidence, ope
         {!edges.length && knowledge.assertions.length > 0 && <p className="ontology-quiet ontology-list-empty">{t('filterEmpty')}</p>}
       </div>
     </aside>
-    {data.edges.length ? <GraphCanvas data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode}
+    {data.edges.length ? <GraphCanvas key="overview" data={data} selected={selected?.id} focused={focused?.id} onSelectEdge={selectEdge} onSelectNode={focusNode}
       settling={settling} onSettled={onSettled} measureRef={measureRef} takeFocus={takeFocus}
       onOpenNode={id => { const node = data.nodes.find(item => item.id === id); if (node) open(node.key); }} t={t}/> :
       <section className="ontology-graph ontology-empty" aria-label={t('canvas')}>
@@ -144,8 +214,8 @@ function NeighborInspector({ node, edges, focusNode, openObject, t }: {
   </aside>;
 }
 
-function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, openObject, t }: EvidenceActions & {
-  group: RelationGroup; focusNode: (id: string) => void; openObject: (key: ObjectKey) => void;
+function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, openObject, close, t }: EvidenceActions & {
+  group: RelationGroup; close?: () => void; focusNode: (id: string) => void; openObject: (key: ObjectKey) => void;
 }) {
   const [evidenceId, setEvidenceId] = useState('');
   const row = group.assertions.find(assertion => assertion.id === evidenceId) ?? group.assertions[0];
@@ -157,6 +227,30 @@ function EvidenceInspector({ group, reviewing, review, openEvidence, focusNode, 
     <IconButton label={t('focusEntity', {name: node.label})} onClick={() => focusNode(id)}><Icon name="target"/></IconButton>
     <IconButton label={t('openObjectOf', {name: node.label})} onClick={() => openObject(node.key)}><Icon name="panel-right-open"/></IconButton>
   </div>;
+  if (close) return <aside className="ontology-evidence-tray" aria-label={t('evidence')}>
+    <div className="ontology-tray-text">
+      <div className="ontology-tray-relation">
+        <strong>{assertionText(row, t)}</strong><ReviewStatusText status={status} t={t}/>
+      </div>
+      <blockquote data-source={row.evidence.source.kind}>{row.evidence.quote.replaceAll('￾', '­')}</blockquote>
+      {row.evidence.source.kind === 'material'
+        ? <EvidenceLocation evidence={row.evidence} open={openEvidence} t={t}/>
+        : <div className="ontology-tray-source"><Icon name="book-open-text" size={14}/>
+          <span>{row.evidence.title} · {sourceLabel(row.evidence.source, t)}</span></div>}
+    </div>
+    <div className="ontology-tray-actions">
+      {group.assertions.length > 1 && <Select label={t('chooseEvidence')} value={row.id} onChange={setEvidenceId}
+        triggerLabel={t('evidenceIndex', {index: group.assertions.indexOf(row) + 1, count: group.assertions.length})}
+        showHint options={group.assertions.map(item => ({
+          value: item.id, label: item.evidence.title, hint: t('evidenceHint', {status: t(reviewStatus(item)), source: sourceLabel(item.evidence.source, t)}),
+        }))}/>}
+      {row.evidence.source.kind !== 'material' && <Button variant="secondary" onClick={() => openEvidence(row.evidence.source, {relation: assertionText(row, t), quote: row.evidence.quote})}>
+        <Icon name="external-link"/>{t('readOriginal')}
+      </Button>}
+      <ReviewActions key={row.id} assertionId={row.id} status={status} busy={reviewing} review={review} t={t}/>
+      <IconButton label={t('closeEvidence')} onClick={close}><Icon name="x"/></IconButton>
+    </div>
+  </aside>;
   return <aside className="ontology-inspector" aria-label={t('evidence')}>
     <div className="ontology-evidence">
       <div className="ontology-claim" aria-label={t('relationEnds')} role="group">

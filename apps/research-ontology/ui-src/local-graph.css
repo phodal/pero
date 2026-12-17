@@ -1,0 +1,113 @@
+.ontology-local-workbench {
+  display: grid;
+  grid-template-rows: auto minmax(300px, 1fr) auto;
+  height: 100%;
+  min-width: 0;
+  background: var(--ontology-stage);
+}
+.ontology-local-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pero-spacing-3) var(--pero-spacing-5);
+  padding: var(--pero-spacing-5) clamp(16px, 3vw, 40px);
+  border-block-end: var(--pero-hairline);
+}
+.ontology-local-identity { min-width: 0; }
+.ontology-local-identity h2 {
+  margin: 0 0 var(--pero-spacing-1);
+  color: var(--pero-text);
+  font-size: max(1.75rem, var(--pero-font-title));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ontology-local-meta, .ontology-local-tools, .ontology-tray-relation, .ontology-tray-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pero-spacing-2);
+}
+.ontology-local-meta { color: var(--pero-text-muted); }
+.ontology-local-search { position: relative; width: 218px; max-width: 100%; }
+.ontology-local-matches {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  width: min(360px, 70vw);
+  max-height: 38vh;
+  overflow: auto;
+  padding: var(--pero-spacing-1);
+  background: var(--pero-surface);
+  border: var(--pero-hairline);
+  border-radius: var(--pero-radius-selection);
+  box-shadow: var(--ontology-elevation);
+}
+.ontology-app .ontology-local-matches > .pero-ui-button {
+  display: flex; height: auto; min-height: 36px; width: 100%; flex-wrap: wrap; text-align: start;
+  justify-content: flex-start; white-space: normal; overflow-wrap: anywhere;
+}
+.ontology-local-matches > p { margin: var(--pero-spacing-3); }
+.ontology-app .ontology-local-workbench :is(.ontology-graph, .ontology-canvas) { background: var(--ontology-stage); }
+.ontology-local-workbench .ontology-graph { min-height: 0; }
+.ontology-local-workbench .ontology-view-controls {
+  inset: var(--pero-spacing-3) var(--pero-spacing-4) auto auto;
+  background: var(--pero-surface);
+  box-shadow: none;
+  border: var(--pero-hairline);
+}
+.ontology-local-workbench .ontology-view-controls .ontology-lens { display: none; }
+.ontology-evidence-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pero-spacing-2) var(--pero-spacing-4);
+  justify-content: space-between;
+  min-width: 0;
+  padding: var(--pero-spacing-3) clamp(16px, 3vw, 40px);
+  border-block-start: var(--pero-hairline);
+  background: var(--pero-surface);
+  max-height: min(38vh, 250px);
+  overflow: auto;
+}
+.ontology-tray-text { flex: 1 1 28ch; min-width: 0; overflow-wrap: anywhere; }
+.ontology-tray-relation { font-size: var(--pero-font-caption); }
+.ontology-tray-text blockquote {
+  margin: var(--pero-spacing-1) 0;
+  font-size: var(--pero-font-body);
+  line-height: 1.5;
+  max-width: 80ch;
+  white-space: pre-wrap;
+}
+.ontology-evidence-tray .ontology-review { margin: 0; }
+.ontology-app .ontology-evidence-tray .ontology-source[data-variant=link] {
+  padding: 0; height: auto; min-height: 0; white-space: normal; text-align: start; max-width: 100%;
+}
+.ontology-app[data-external-ontology-nav] .ontology-tabs { grid-template-columns: minmax(0, 1fr); }
+.ontology-app[data-local-graph] .ontology-header { min-height: 38px; }
+.ontology-app[data-local-graph] .ontology-header h1 { margin: 0; font-size: var(--pero-font-caption); color: var(--pero-text-muted); }
+@container (max-width: 720px) {
+  .ontology-local-tools { flex-basis: 100%; }
+  .ontology-evidence-tray { align-items: flex-start; }
+}
+.ontology-local-workbench .ontology-view-controls {
+  flex-direction: row;
+  align-items: center;
+}
+.ontology-local-workbench .ontology-view-controls .ontology-lens-dial {
+  display: grid;
+  place-items: center;
+  height: auto;
+  min-width: 6ch;
+  font-size: var(--pero-font-caption);
+}
+.ontology-local-workbench .ontology-lens-dial::before { content: attr(aria-label); white-space: nowrap; }
+.ontology-tray-source { display: flex; align-items: baseline; gap: var(--pero-spacing-1); color: var(--pero-text-muted); font-size: var(--pero-font-caption); }
+:is([data-theme=light], [data-theme=pero-light], :root:not([data-theme])) .ontology-app[data-local-graph] {
+  --ontology-accent: #00686b;
+  --ontology-accent-soft: #e7f4f4;
+  --ontology-action: #00686b;
+  --ontology-action-hover: #005359;
+  --ontology-action-pressed: #004950;
+}

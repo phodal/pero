@@ -7,7 +7,12 @@ impl Workbench {
     pub(super) fn yield_floating_composer_to_paper_review(&self, layout: &mut WorkspaceLayout, cx: &gpui_kit::App) {
         #[cfg(all(feature = "native", not(target_family = "wasm")))]
         {
-            *layout = layout.yield_floating_composer(self.paper_review_tray_visible(cx));
+            let paper = self.active_native_paper(cx);
+            let citation_open = paper.as_ref().is_some_and(|paper| paper.read(cx).ontology_citation_tray_visible());
+            *layout = layout.yield_floating_composer(citation_open || self.paper_review_tray_visible(cx));
+            if citation_open && layout.chat == crate::layout::ChatPlacement::Minimized {
+                layout.chat = crate::layout::ChatPlacement::Hidden;
+            }
         }
         #[cfg(not(all(feature = "native", not(target_family = "wasm"))))]
         {

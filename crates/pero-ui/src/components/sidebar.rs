@@ -83,6 +83,7 @@ pub(crate) enum SidebarAction {
     OpenFolder,
     ToggleProjects,
     TogglePaperDestinations,
+    ToggleOntologyDestinations,
     NewProject,
     OpenApp { name: String, panel: String },
     OpenEnvironment { name: String, panel: String },
@@ -466,14 +467,25 @@ pub(crate) fn sidebar(ui: Ui<'_>, width: f32, props: SidebarProps<'_>, settings:
                     })
                     .child(div().min_w_0().flex().justify_center().when(!collapsed, |row| row.flex_1()).child(element))
                     .when_some(app.destinations_expanded, |row, expanded| {
-                        let label = ui.t(if expanded { "paper.sidebar.collapse" } else { "paper.sidebar.expand" });
+                        let ontology = app.name == "research-ontology";
+                        let label = ui.t(match (ontology, expanded) {
+                            (true, true) => "research.ontology.collapse",
+                            (true, false) => "research.ontology.expand",
+                            (false, true) => "paper.sidebar.collapse",
+                            (false, false) => "paper.sidebar.expand",
+                        });
+                        let (toggle_id, action) = if ontology {
+                            ("ontology-sidebar-toggle", SidebarAction::ToggleOntologyDestinations)
+                        } else {
+                            ("paper-sidebar-toggle", SidebarAction::TogglePaperDestinations)
+                        };
                         let icon = if expanded { "icons/chevron-down.svg" } else { "icons/chevron-right.svg" };
                         row.child(div().relative().flex_shrink_0().child(
-                            pero_theme::ghost_icon_button("paper-sidebar-toggle", chrome, cx)
+                            pero_theme::ghost_icon_button(toggle_id, chrome, cx)
                                 .icon(Icon::default().path(icon)).aria_expanded(expanded)
                                 .tooltip(label).accessibility_label(label)
-                                .on_click(click(&on_action, SidebarAction::TogglePaperDestinations)),
-                        ).child(props.shortcut_bounds.probe("paper-sidebar-toggle".into())))
+                                .on_click(click(&on_action, action)),
+                        ).child(props.shortcut_bounds.probe(toggle_id.into())))
                     })
                     .child(props.shortcut_bounds.probe(app.name));
                 div().w_full().flex().flex_col().child(shortcut).children(app.destinations)

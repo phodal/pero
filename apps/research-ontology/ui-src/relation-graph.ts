@@ -2,7 +2,7 @@ import { keyId, reviewStatus, type Assertion, type Endpoint, type IdentityStatus
 
 export type GraphNode = { id: string; label: string; kind: string; identity?: IdentityStatus };
 export type EntityNode = GraphNode & { key: ObjectKey; identity: IdentityStatus };
-export type GraphEdge = { id: string; source: string; target: string; predicate: string; evidenceCount?: number; rejected?: boolean };
+export type GraphEdge = { id: string; source: string; target: string; predicate: string; evidenceCount?: number; rejected?: boolean; pending?: boolean };
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] };
 export type RelationGroup = GraphEdge & { subject: EntityNode; object: EntityNode; assertions: Assertion[]; status: ReviewStatus | 'mixed' };
 
@@ -25,10 +25,11 @@ export function instanceGraph(assertions: Assertion[]): { nodes: EntityNode[]; e
       group.assertions.push(assertion);
       group.evidenceCount = group.assertions.length;
       if (group.status !== status) group.status = 'mixed';
+      group.pending ||= status === 'needs_review';
       group.rejected = group.status === 'rejected';
     } else {
       edges.set(id, {id, source, target, predicate, subject: nodes.get(source)!, object: nodes.get(target)!,
-        assertions: [assertion], status, evidenceCount: 1, rejected: status === 'rejected'});
+        assertions: [assertion], status, evidenceCount: 1, pending: status === 'needs_review', rejected: status === 'rejected'});
     }
   }
   return {nodes: [...nodes.values()], edges: [...edges.values()]};
@@ -66,4 +67,11 @@ export function schemaGraph(ontology: Ontology, t: Translate, activeClass?: stri
   });
   const nodes = ontology.classes.filter(kind => visible.has(kind)).map(kind => ({id: kind, label: t(kind), kind}));
   return {nodes, edges};
+}
+
+/** Keep exact glyph identities and only edges directly incident to the current object. */
+export function neighborhood<T extends GraphNode, E extends GraphEdge>(data: {nodes: T[]; edges: E[]}, id: string) {
+  const edges = data.edges.filter(edge => edge.source === id || edge.target === id);
+  const visible = new Set([id, ...edges.flatMap(edge => [edge.source, edge.target])]);
+  return {nodes: data.nodes.filter(node => visible.has(node.id)), edges};
 }

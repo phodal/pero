@@ -50,12 +50,21 @@ impl PaperWorkspace {
         } else if key == "escape" && plain && self.records_open {
             self.close_records(cx);
             cx.stop_propagation();
+        } else if key == "escape" && plain
+            && self.reading.as_ref().and_then(|reading| reading.ontology_citation.as_ref()).is_some_and(|citation| citation.tray_open)
+        {
+            self.citation_toggle(cx);
+            cx.stop_propagation();
         } else if key == "j" && !event.is_held && (modifiers.platform || modifiers.control) && !modifiers.alt && !modifiers.shift {
             cx.stop_propagation();
             self.ask_open_paper(cx);
         } else if key == "left" && !event.is_held && modifiers.alt && !modifiers.platform && !modifiers.control && !modifiers.shift {
             cx.stop_propagation();
-            self.close_focus(cx);
+            if self.reading.as_ref().is_some_and(|reading| reading.ontology_citation.is_some()) {
+                cx.emit(super::ReturnToOntology);
+            } else {
+                self.close_focus(cx);
+            }
         }
     }
 

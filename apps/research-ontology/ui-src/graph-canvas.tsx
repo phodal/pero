@@ -81,8 +81,8 @@ const focusSteps: Record<string, (at: number, count: number) => number> = {
 /** Where a tag is drawn now, in viewport pixels on the graph's stage: undefined while the stage is not laid out, null when there is no such tag. */
 export type MeasureTag = (id: string) => Target;
 
-export function GraphCanvas({ data, selected, focused, mode, settling, onSettled, measureRef, takeFocus, onSelectEdge, onSelectNode, onOpenNode, t }: {
-  data: GraphData; selected?: string; focused?: string; mode?: 'schema';
+export function GraphCanvas({ data, selected, focused, mode, anchor, settling, onSettled, measureRef, takeFocus, onSelectEdge, onSelectNode, onOpenNode, t }: {
+  data: GraphData; selected?: string; focused?: string; mode?: 'schema'; anchor?: string;
   measureRef?: React.MutableRefObject<MeasureTag | null>; takeFocus?: () => boolean;
   /** A verified alignment whose node has yet to settle from its old dashes into the solid ring. */
   settling?: VerifiedAlignment; onSettled?: () => void;
@@ -99,6 +99,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
   const loupeHost = useRef<HTMLDivElement>(null);
   const reads = mode !== 'schema';
   const graph = useRef<Core | null>(null);
+  const priorAnchor = useRef<string | undefined>(undefined);
   const lens = useRef<ReturnType<typeof mountLens> | null>(null);
   const translate = useRef(t);
   translate.current = t;
@@ -159,7 +160,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
       const style = getComputedStyle(container);
       const color = (name: string) => hex(style.getPropertyValue(name).trim());
       const text = color('--pero-text'), muted = color('--pero-text-muted'), surface = color('--ontology-stage');
-      const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), warning = color('--pero-warning');
+      const page = color('--ontology-stage-muted'), accent = color('--ontology-accent'), focusFill = color('--ontology-accent-soft'), warning = color('--pero-warning');
       const line = color('--ontology-edge'), ring = color('--ontology-ring'), ink = color('--ontology-glyph-ink');
       palette.current = {candidate: warning, unaligned: muted, verified: ink};
       /* Hover and focus settle with a damped curve instead of jumping; a reduced-motion reader gets the end state at once. */
@@ -207,6 +208,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
           'segment-distances': 'data(distances)', 'segment-radii': 14,
         }},
         {selector: 'edge:loop', style: {'loop-direction': '0deg', 'loop-sweep': '-64deg', 'control-point-step-size': 56}},
+        {selector: 'edge[pending]', style: {'line-style': 'dashed', 'line-dash-pattern': [6, 4], 'line-color': warning, 'target-arrow-color': warning}},
         {selector: 'edge[rejected]', style: {'line-style': 'dashed', 'line-dash-pattern': [5, 4]}},
         {selector: 'edge[labelVisible], edge.hover, edge.neighbor, edge.current', style: {label: 'data(label)'}},
         {selector: 'edge.hover', style: {'line-color': muted, 'target-arrow-color': muted, color: text}},
@@ -217,7 +219,9 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
         {selector: 'edge.faded, edge.dimmed', style: {label: ''}},
         /* The accent lights one thing at a time: the current relation and its ends, or the focused entity. */
         {selector: 'edge.current', style: {width: 2.25, 'line-color': accent, 'target-arrow-color': accent, color: accent, 'font-weight': 650, 'z-index': 10}},
+        {selector: 'edge[pending].current', style: {'line-color': warning, 'target-arrow-color': warning, color: warning}},
         {selector: 'node.current', style: {'outline-width': 2, 'outline-color': accent}},
+        {selector: 'node.neighborhood-anchor', style: {'background-color': focusFill}},
         {selector: 'node.focused', style: {'outline-width': 2.5, 'outline-color': accent, 'z-index': 10}},
       ] as cytoscape.StylesheetJson;
       return {sheet, images};
@@ -302,9 +306,10 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
       : data.edges.length <= 8;
     const elements: ElementDefinition[] = [
       ...data.nodes.map(node => ({data: {...node, label: labels.get(node.id), ...boxes.get(node.id)}})),
-      ...data.edges.map(({id, source, target, predicate, evidenceCount, rejected}) => ({data: {
-        id, source, target, label: evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
-        ...(rejected ? {rejected: true} : {}), ...(showEdgeLabels ? {labelVisible: true} : {}),
+      ...data.edges.map(({id, source, target, predicate, evidenceCount, rejected, pending}) => ({data: {
+        id, source, target, label: anchor && pending ? t('pendingEdgeLabel', {predicate: t(predicate)})
+          : evidenceCount && evidenceCount > 1 ? t('graphEdgeLabel', {predicate: t(predicate), count: evidenceCount}) : t(predicate),
+        ...(rejected ? {rejected: true} : {}), ...(anchor && pending ? {pending: true} : {}), ...(showEdgeLabels ? {labelVisible: true} : {}),
       }})),
     ];
     const topologyChanged = cy.elements().length !== elements.length || elements.some(entry => cy.getElementById(entry.data.id!).empty());
@@ -315,38 +320,52 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
       } else {
         for (const {data} of elements) {
           const item = cy.getElementById(data.id!);
-          item.removeData('rejected labelVisible');
+          item.removeData('rejected pending labelVisible');
           item.data(data);
         }
       }
     });
-    if (topologyChanged) {
+    if (topologyChanged || priorAnchor.current !== anchor) {
+      priorAnchor.current = anchor;
       const {positions, routes} = mode === 'schema'
         ? layeredLayout(data, schemaColumns(data), boxes, 'columns') : layeredLayout(data, claimRanks(data, kindOrder), boxes, 'rows');
+      if (anchor) {
+        const incoming = new Set(data.edges.filter(edge => edge.target === anchor).map(edge => edge.source));
+        const left = data.nodes.filter(node => node.id !== anchor && incoming.has(node.id));
+        const right = data.nodes.filter(node => node.id !== anchor && !incoming.has(node.id));
+        const centre = boxes.get(anchor)?.width ?? 0;
+        positions[anchor] = {x: 0, y: 0};
+        for (const [side, nodes] of [[-1, left], [1, right]] as const) {
+          nodes.forEach((node, index) => {
+            const width = boxes.get(node.id)?.width ?? 0;
+            positions[node.id] = {x: side * (centre / 2 + width / 2 + 198), y: (index - (nodes.length - 1) / 2) * 145};
+          });
+        }
+      }
       cy.layout({name: 'preset', positions, fit: false}).run();
       cy.edges().forEach(edge => {
         const route = routes[edge.id()];
         edge.removeData('weights distances');
-        if (route) edge.data(segmentPlacement(positions[edge.data('source')], positions[edge.data('target')], route));
+        if (!anchor && route) edge.data(segmentPlacement(positions[edge.data('source')], positions[edge.data('target')], route));
       });
       fit(cy);
     }
-  }, [active, data, mode, t]);
+  }, [active, data, mode, anchor, t]);
 
   useEffect(() => {
     const cy = graph.current;
     if (!cy) return;
     const edge = cy.getElementById(selected ?? ''), node = cy.getElementById(focused ?? '');
-    cy.elements().removeClass('current focused neighbor dimmed faded');
+    cy.elements().removeClass('current focused neighborhood-anchor neighbor dimmed faded');
     if (node.isNode()) {
       const neighborhood = node.closedNeighborhood();
       cy.elements().difference(neighborhood).addClass('dimmed');
       node.connectedEdges().addClass('neighbor');
-      node.addClass('focused');
+      node.addClass(anchor ? 'focused neighborhood-anchor' : 'focused');
     }
     edge.addClass('current');
     if (edge.isEdge()) {
-      edge.connectedNodes().addClass('current');
+      if (!anchor) edge.connectedNodes().addClass('current');
       if (!node.isNode()) cy.elements().difference(edge.union(edge.connectedNodes())).addClass('faded');
     }
     const tap = (event: cytoscape.EventObject) => {
@@ -356,7 +375,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
     };
     cy.on('tap', 'node, edge', tap);
     return () => { cy.off('tap', 'node, edge', tap); };
-  }, [active, data, focused, mode, onSelectEdge, onSelectNode, selected]);
+  }, [active, anchor, data, focused, mode, onSelectEdge, onSelectNode, selected]);
 
   useEffect(() => { lens.current?.focus(reads ? focused ?? '' : ''); }, [active, focused, mode]);
 
@@ -411,11 +430,11 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
   };
   const kinds = kindOrder.filter(kind => data.nodes.some(node => node.kind === kind));
 
-  return <section ref={section} className="ontology-graph" aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}
+  return <section ref={section} className="ontology-graph" data-neighborhood={anchor ? '' : undefined} aria-label={t(mode === 'schema' ? 'schemaCanvas' : 'canvas')}
     tabIndex={reads ? 0 : undefined} aria-keyshortcuts={reads ? 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End Enter Escape' : undefined}
     onKeyDown={reads ? keyDown : undefined}>
     <div ref={element} className="ontology-canvas" data-graph aria-hidden="true"/>
-    {reads && <div className="ontology-loupe-layer" aria-hidden="true">
+    {reads && !anchor && <div className="ontology-loupe-layer" aria-hidden="true">
       <div ref={loupe} className="ontology-loupe">
         <div ref={loupeHost} className="ontology-loupe-glass"/>
         <span className="ontology-loupe-ring"/>
@@ -427,7 +446,7 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
     </div>}
     {reads && <p className="pero-visually-hidden" role="status">{announced.text}</p>}
     <div ref={glyphs} hidden>{kindOrder.map(kind => <span key={kind} data-glyph={kind}><Icon name={conceptIcons[kind]} size={metrics.glyph}/></span>)}</div>
-    {mode !== 'schema' && <div className="ontology-legend" role="group" aria-label={t('legend')}>
+    {mode !== 'schema' && !anchor && <div className="ontology-legend" role="group" aria-label={t('legend')}>
       <ul aria-label={t('type')}>{kinds.map(kind => <li key={kind}><TypeGlyph kind={kind}/>{t(kind)}</li>)}</ul>
       <ul aria-label={t('legendNodes')}>
         {(['verified', 'candidate', 'unaligned'] as const).map(identity =>
@@ -440,9 +459,9 @@ export function GraphCanvas({ data, selected, focused, mode, settling, onSettled
     </div>}
     <div ref={controls} className="ontology-view-controls">
       <div ref={lensHost} className="ontology-lens" aria-hidden="true"/>
-      <IconButton label={t('zoomIn')} onClick={() => zoom(1.2)}><Icon name="plus"/></IconButton>
+      <IconButton label={t(anchor ? 'zoomOut' : 'zoomIn')} onClick={() => zoom(anchor ? 1 / 1.2 : 1.2)}><Icon name={anchor ? 'minus' : 'plus'}/></IconButton>
       <div ref={dial} className="ontology-lens-dial" role="img"/>
-      <IconButton label={t('zoomOut')} onClick={() => zoom(1 / 1.2)}><Icon name="minus"/></IconButton>
+      <IconButton label={t(anchor ? 'zoomIn' : 'zoomOut')} onClick={() => zoom(anchor ? 1.2 : 1 / 1.2)}><Icon name={anchor ? 'plus' : 'minus'}/></IconButton>
       <IconButton label={t('fit')} onClick={() => { if (graph.current) fit(graph.current); }}><Icon name="maximize"/></IconButton>
     </div>
   </section>;

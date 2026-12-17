@@ -47,6 +47,7 @@ pub(crate) struct NativeAppPage {
     #[allow(dead_code)]
     paper_chat: Option<Subscription>,
     _paper_link: Option<Subscription>,
+    _paper_return: Option<Subscription>,
 }
 pub(crate) struct NativeAppMessage(pub Value);
 impl EventEmitter<NativeAppMessage> for NativeAppPage {}
@@ -62,14 +63,15 @@ addEventListener('pointerdown',()=>window.ipc.postMessage('{"type":"focus"}'),tr
 "#;
 impl NativeAppPage {
     pub(crate) fn sync_panel_bounds(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
-        let width_changed = self.panel_size.width != bounds.size.width;
+        let size_changed = self.panel_size != bounds.size;
         self.panel_size = bounds.size;
-        if width_changed {
+        if size_changed {
             if let Some(paper) = self.paper.as_ref().map(Entity::downgrade) {
                 let width = f32::from(bounds.size.width);
+                let height = f32::from(bounds.size.height);
                 // Leave prepaint before changing the Paper entity and requesting layout.
                 window.on_next_frame(move |_, cx| {
-                    let _ = paper.update(cx, |paper, cx| paper.set_library_panel_width(width, cx));
+                    let _ = paper.update(cx, |paper, cx| paper.set_panel_size(width, height, cx));
                 });
             }
         }
@@ -243,6 +245,7 @@ impl NativeAppPage {
             docling_live,
             paper_chat: None,
             _paper_link: None,
+            _paper_return: None,
         }
     }
 
@@ -281,6 +284,9 @@ impl NativeAppPage {
             panel_size: Size::default(),
             docling_live: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             paper_chat: Some(paper_chat),
+            _paper_return: Some(cx.subscribe(&paper, |_, _, _: &crate::paper_workspace::ReturnToOntology, cx| {
+                cx.emit(NativeAppMessage(json!({"type":"pero:app:return-to-ontology"})));
+            })),
             _paper_link: Some(cx.subscribe(&paper, |_, _, event: &crate::paper_workspace::PaperLink, cx| {
                 if crate::paper_workspace::open_link(&event.url) {
                     cx.emit(NativeAppMessage(json!({"type": "link", "url": event.url})));
@@ -326,8 +332,12 @@ impl NativeAppPage {
         .bg(chrome.palette.bg)
     }
     pub fn navigate(&mut self, location: String, cx: &mut Context<Self>) {
+        self.navigate_with_citation(location, None, cx);
+    }
+
+    pub(crate) fn navigate_with_citation(&mut self, location: String, citation: Option<crate::paper_workspace::OntologyCitation>, cx: &mut Context<Self>) {
         if let Some(paper) = &self.paper {
-            paper.update(cx, |paper, cx| paper.open_location(&location, cx));
+            paper.update(cx, |paper, cx| paper.open_location_with_citation(&location, citation, cx));
             return;
         }
         if self.ready {self.send(json!({"type":"pero:app:location","location":location}),cx);}
@@ -483,6 +493,15 @@ pub(crate) struct RetainedApp {
     _paper_sidebar: Option<Subscription>,
 }
 impl Workbench {
+    pub(crate) fn set_native_ontology_view(&mut self, destination: crate::apps::OntologyView, cx: &mut Context<Self>) {
+        let key = ("research-ontology".to_owned(), "main".to_owned());
+        if let Some(page) = self.native_app_pages.get(&key) {
+            page.view.read(cx).send(json!({"type":"pero:app:ontology-view","view":destination}), cx);
+            self.apps.ontology_view = destination;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn active_native_paper(&self, cx: &App) -> Option<Entity<crate::paper_workspace::PaperWorkspace>> {
         let Some(WorkspaceItem::App { name, panel }) = self.navigation.current() else {
             return None;
@@ -655,7 +674,8 @@ impl Workbench {
         };
         if self.pending_app_location.as_ref().is_some_and(|address|address.scope==scope) {
             let address=self.pending_app_location.take().unwrap();
-            view.update(cx,|view,cx|view.navigate(address.location,cx));
+            let citation = (scope.app == "paper-agent").then(|| self.apps.pending_ontology_citation.take()).flatten();
+            view.update(cx,|view,cx|view.navigate_with_citation(address.location, citation, cx));
         }
         let subscription = cx.subscribe_in(&view, window, move |this, view, event: &NativeAppMessage, window, cx| {
             let message = &event.0;
@@ -708,9 +728,13 @@ impl Workbench {
                             anyhow::ensure!(this.chat.read(cx).chats.iter().any(|chat| chat.id == id), "Session is no longer available");
                             this.open_automation_session(id, cx);
                         }
+                        Some("ontology-view-changed") => {
+                            anyhow::ensure!(scope.app == "research-ontology" && scope.panel == "main", "Only Ontology owns its sidebar selection");
+                            this.apps.ontology_view = serde_json::from_value(input["view"].clone())?;
+                        }
                         Some("open-research-source") => {
                             anyhow::ensure!(scope.panel == "main", "This panel cannot open research evidence");
-                            anyhow::ensure!(input.as_object().is_some_and(|value| value.len() == 1), "Invalid research source request");
+                            anyhow::ensure!(input.as_object().is_some_and(|value| value.keys().all(|key| matches!(key.as_str(), "href" | "citation"))), "Invalid research source request");
                             let href = input["href"].as_str().ok_or_else(|| anyhow::anyhow!("Research source location is required"))?;
                             let address = match scope.app.as_str() {
                                 "notebook" => pero_contracts::app_chat::AppLocation::notebook_source(href),
@@ -718,7 +742,14 @@ impl Workbench {
                                 _ => None,
                             }.ok_or_else(|| anyhow::anyhow!("Invalid research source location"))?;
                             anyhow::ensure!(this.apps.contains_panel(&address.scope.app, &address.scope.panel), "Research source App is unavailable");
-                            this.open_app_location(address, cx);
+                            if let Some(context) = input.get("citation") {
+                                anyhow::ensure!(scope.app == "research-ontology" && address.scope.app == "paper-agent", "Invalid citation owner");
+                                let citation = crate::paper_workspace::OntologyCitation::from_input(context)
+                                    .ok_or_else(|| anyhow::anyhow!("Invalid citation context"))?;
+                                this.open_app_citation(address, citation, cx);
+                            } else {
+                                this.open_app_location(address, cx);
+                            }
                         }
                         #[cfg(all(feature = "native-shell", target_os = "macos"))]
                         Some("open-research-workspace") => {
@@ -759,6 +790,15 @@ impl Workbench {
             if message["type"] == "focus" {
                 let focused = this.native_panel_owner(&item).unwrap_or_else(|| item.clone());
                 this.focus_surface_item(&focused, window, cx);
+            }
+            if message["type"] == "pero:app:return-to-ontology"
+                && scope.app == "paper-agent" && scope.panel == "main"
+                && this.native_app_presented(&item, cx)
+            {
+                // Re-select the retained WebView without sending a new location:
+                // the selected edge, evidence and viewport are still there.
+                this.open_app("research-ontology".into(), "main".into(), cx);
+                cx.notify();
             }
             if message["type"] == "link" {this.web_command(json!({"action":"web_open","url":message["url"]}),window,cx);}
             if message["type"] == "pero:app-use:result" {
@@ -815,9 +855,9 @@ impl Workbench {
         });
         let paper = view.read(cx).paper_entity();
         let paper_sidebar = paper.as_ref().map(|paper| {
-            let mut rendered = paper.read(cx).sidebar_items();
+            let mut rendered = (paper.read(cx).sidebar_items(), paper.read(cx).ontology_citation_tray_visible());
             cx.observe(paper, move |this, paper, cx| {
-                let items = paper.read(cx).sidebar_items();
+                let items = (paper.read(cx).sidebar_items(), paper.read(cx).ontology_citation_tray_visible());
                 if items != rendered {
                     rendered = items;
                     if this.active_native_paper(cx).as_ref().is_some_and(|active| active == &paper) {
@@ -875,6 +915,10 @@ impl Workbench {
                 #[cfg(all(feature = "native-shell", target_os = "macos"))]
                 if name == "paper-agent" && panel == "main" {
                     context["nativeResearchWorkspace"] = json!(true);
+                }
+                if name == "research-ontology" && panel == "main" {
+                    context["ontologySidebar"] = json!(!self.sidebar_collapsed);
+                    context["ontologyCitation"] = json!(true);
                 }
                 if name == "insights" {
                     context["projectId"] = if active { json!(self.project_insights_id()) } else { view.context["projectId"].clone() };

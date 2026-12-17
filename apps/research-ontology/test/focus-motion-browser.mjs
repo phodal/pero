@@ -5,7 +5,13 @@ import { expect } from '@playwright/test';
 import { ontologyApp } from './fixtures/ontology-app.mjs';
 import { MEASUREMENTS, QM9, ontologyHost } from './fixtures/ontology-host.mjs';
 
-const { open } = ontologyApp();
+const { open: openApp } = ontologyApp();
+async function open(t, options) {
+  const app = await openApp(t, options);
+  await app.page.getByRole('tab', {name: '关系图'}).click();
+  await app.page.getByRole('button', {name: '完整图谱'}).click();
+  return app;
+}
 
 /** `as-03` restated: Graph Transformer → MAE carries two evidence items, so a node's evidence reading differs from its relation count. */
 const restated = () => ontologyHost({ repeat: ['as-03'] });
@@ -461,7 +467,7 @@ test('a compare card kept for the next unresolved page drops the settle\'s ring 
   await expect(card).toHaveAttribute('data-settling', '');
   await card.evaluate(node => { window.__card = node; });
   /* The neighbour's page loads while the merged page is still held settling, so the same card shows it next. */
-  await page.getByRole('region', { name: '对象页' }).getByRole('button', { name: /Message Passing Neural Network/ }).click();
+  await page.getByRole('complementary', { name: '项目对象' }).getByRole('button', { name: /Message Passing Neural Network/ }).click();
   await expect.poll(() => page.evaluate(() => window.__pages.includes('Message Passing Neural Network'))).toBe(true);
   await expect(card).toHaveAttribute('data-settling', '');
   await page.clock.runFor(3000);
@@ -681,6 +687,7 @@ test('Back fades the ghost where the title was when its tag is gone, or panned o
   await page.locator('section.ontology-graph').press('Enter');
   await expect(heading(page, 'QM9')).toBeFocused();
   await expect(page.locator('.ontology-shared')).toHaveCount(0);
+  await page.locator('.ontology-dossier-row').filter({hasText: 'QM9'}).locator('summary').click();
   await page.getByRole('button', { name: /^解除宾语对齐：/ }).click();
   const dialog = page.getByRole('dialog', { name: '解除与此对象的对齐' });
   await dialog.getByRole('textbox', { name: '理由' }).fill('这里的 QM9 指另一份数据');

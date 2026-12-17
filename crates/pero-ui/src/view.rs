@@ -21,6 +21,7 @@ use std::rc::Rc;
 mod content_corner;
 mod paper_review_placement;
 mod paper_sidebar;
+mod ontology_sidebar;
 pub(crate) use content_corner::{at_content_corner, clear_content_corner, note_content_corner};
 
 
@@ -53,14 +54,21 @@ impl Workbench {
             _ => None,
         };
         let connectors_enabled = self.apps.entries.iter().any(|app| app.name == "connectors" && app.enabled);
-        let apps = self.apps.entries.iter().filter(|app| app.listed_in_sidebar(connectors_enabled)).filter_map(|app| {
+        let ontology_active = cfg!(all(feature = "native", not(target_family = "wasm")))
+            && current_app.as_deref() == Some("research-ontology");
+        let apps = self.apps.entries.iter().filter(|app| app.listed_in_sidebar(connectors_enabled) || ontology_active && app.name == "research-ontology").filter_map(|app| {
             let panel = app.panels.first()?;
-            let (destinations_expanded, destinations) = self.paper_sidebar_shortcut(&app.name, cx);
+            let ontology = ontology_active && app.name == "research-ontology";
+            let (destinations_expanded, destinations) = if ontology {
+                self.ontology_sidebar_shortcut(cx)
+            } else {
+                self.paper_sidebar_shortcut(&app.name, cx)
+            };
             Some(sidebar::AppShortcut {
                 badge: self.apps.badges.get(&app.name).map(ToString::to_string),
                 name: app.name.clone(), panel: panel.id.clone(),
-                label: self.installed_app_title(&app.name, &app.display_name),
-                placement: app.placement(),
+                label: if ontology { self.t("research.ontology.section").into() } else { self.installed_app_title(&app.name, &app.display_name) },
+                placement: if ontology { crate::apps::AppPlacement::Research } else { app.placement() },
                 icon: pero_chat_ui::icon_theme::app_icon(&app.name, pero_theme::UiAppearance::global(cx).dark),
                 active: app.shortcut_selected(current_app.as_deref(), connectors_enabled),
                 destinations_expanded, destinations,

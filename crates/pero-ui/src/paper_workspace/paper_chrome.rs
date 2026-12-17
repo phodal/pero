@@ -37,10 +37,13 @@ pub(crate) struct PaperSidebarItem {
 
 impl PaperWorkspace {
     /// The native panel reports its visible bounds after Workbench/sidebar/pane layout.
-    pub(crate) fn set_library_panel_width(&mut self, width: f32, cx: &mut Context<Self>) {
+    pub(crate) fn set_panel_size(&mut self, width: f32, height: f32, cx: &mut Context<Self>) {
         let was_split = self.library_split_fits();
+        let resized = self.library_panel_width != width || self.reading_panel_height != height;
         self.library_panel_width = width;
-        if self.reading.is_none() && self.library_split_fits() != was_split {
+        self.reading_panel_height = height;
+        if (self.reading.is_none() && self.library_split_fits() != was_split)
+            || (resized && self.reading.as_ref().is_some_and(|reading| reading.ontology_citation.is_some())) {
             cx.notify();
         }
     }
