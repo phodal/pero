@@ -5,7 +5,13 @@ import { expect } from '@playwright/test';
 import { ontologyApp } from './fixtures/ontology-app.mjs';
 import { MEASUREMENTS, QM9, ontologyHost } from './fixtures/ontology-host.mjs';
 
-const { open } = ontologyApp();
+const { open: openApp } = ontologyApp();
+async function open(t, options) {
+  const app = await openApp(t, options);
+  await app.page.getByRole('tab', {name: '关系图'}).click();
+  await app.page.getByRole('button', {name: '完整图谱'}).click();
+  return app;
+}
 
 /** `as-03` restated: Graph Transformer → MAE carries two evidence items, so a node's evidence reading differs from its relation count. */
 const restated = () => ontologyHost({ repeat: ['as-03'] });

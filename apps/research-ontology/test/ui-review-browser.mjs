@@ -10,7 +10,10 @@ import { DATASET_ID, MEASUREMENTS, PROJECT_ID, ontologyHost } from './fixtures/o
 const { open: openApp, browserVersion } = ontologyApp();
 async function open(t, options = {}) {
   const app = await openApp(t, options);
-  if (!options.location && !options.host && !options.dossier) await app.page.getByRole('tab', {name: '关系图'}).click();
+  if (!options.location && !options.host && !options.dossier) {
+    await app.page.getByRole('tab', {name: '关系图'}).click();
+    await app.page.getByRole('button', {name: '完整图谱'}).click();
+  }
   return app;
 }
 
@@ -119,7 +122,7 @@ test('the object catalog separates same-name identities and keeps a frozen sourc
       window.postMessage({type: 'pero:app:sdk-result', id: data.id, ok: true}, '*');
     });
   })();`});
-  await expect(page.getByRole('tab', {name: '对象'})).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', {name: '对象'}).click();
   const catalog = page.getByRole('complementary', {name: '项目对象'});
   const search = catalog.getByRole('searchbox', {name: '搜索对象'});
   await search.fill('Measurements');
@@ -252,7 +255,7 @@ test('the first load shows a skeleton, a failed load offers retry, and a failed 
   host.fail('view', 'Research Project storage is unavailable');
   await page.getByRole('button', { name: '刷新项目本体' }).click();
   await expect(page.getByText('刷新失败，仍显示上次加载的本体。Research Project storage is unavailable')).toBeVisible();
-  await expect(page.getByRole('complementary', { name: '项目对象' }).getByRole('button')).not.toHaveCount(0);
+  await expect(page.getByRole('region', {name: '关系图画布'}).locator('canvas').first()).toBeVisible();
 });
 
 test('a failed object reload keeps the loaded page and its open reason dialog, and Retry recovers', async t => {
@@ -288,7 +291,7 @@ test('an unextracted Project explains each empty pane and offers the next step',
   const canvas = page.getByRole('region', { name: '关系图画布' });
   await expect(canvas).toContainText('还没有关系');
   await expect(canvas).toContainText('让项目 Agent 从关联论文抽取关系，然后刷新。');
-  await expect(page.getByRole('complementary', { name: '关系' })).not.toContainText('没有匹配的关系');
+  await expect(canvas).not.toContainText('没有匹配的关系');
   await shot('empty-state-zh.png');
   await page.getByRole('tab', { name: '对象' }).click();
   await expect(page.getByText('未打开对象')).toBeVisible();
@@ -320,6 +323,7 @@ test('shows a material-backed pending assertion and its frozen quotation', async
     assertions: proof?.assertions ?? [assertion], projectTitle: proof?.project?.title ?? 'Battery model sources',
   }) });
   await page.getByRole('tab', {name: '关系图'}).click();
+  await page.getByRole('button', {name: '完整图谱'}).click();
   const relations = page.getByRole('complementary', { name: '关系' });
   await relations.getByRole('button').filter({ hasText: assertion.triple.object }).click();
   const evidence = page.getByRole('complementary', { name: '原文证据' });

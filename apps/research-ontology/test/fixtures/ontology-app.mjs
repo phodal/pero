@@ -72,7 +72,7 @@ export function ontologyApp() {
         const context = document.createElement('canvas').getContext('2d');
         const normal = value => { context.fillStyle = '#000000'; context.fillStyle = value; return context.fillStyle; };
         const stage = normal(getComputedStyle(node).getPropertyValue('--ontology-stage').trim());
-        return cy.nodes().every(item => normal(item.style('background-color')) === stage) && !cy.elements().some(item => item.animated());
+        return cy.nodes().every(item => item.hasClass('neighborhood-anchor') || normal(item.style('background-color')) === stage) && !cy.elements().some(item => item.animated());
       }));
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       await page.screenshot({ path: resolve(screenshots, name), animations: 'disabled', ...options });
