@@ -587,7 +587,7 @@ printf done > "$CLAUDE_PLUGIN_ROOT/async-finished"`)
 		}
 		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}}}}, nil
 	})
-	h, _ := testHookHarness(t, adapter, plugins.Package{Root: root, Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{hook}}, 0)
+	h, app := testHookHarness(t, adapter, plugins.Package{Root: root, Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{hook}}, 0)
 	if _, err := h.RegisterTool(t.Context(), "fixture-bash", harness.Tool{Schema: harness.ToolSchema{Name: "Bash", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}`)}, Execute: func(context.Context, json.RawMessage) (harness.ToolResult, error) {
 		bodies.Add(1)
 		return harness.ToolResult{Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "ok"}}}, nil
@@ -611,6 +611,20 @@ printf done > "$CLAUDE_PLUGIN_ROOT/async-finished"`)
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("async hook did not finish")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// The script writes async-finished before the process exits and before the
+	// runtime stores additionalContext. Wait until that note is ingested.
+	for {
+		app.mu.Lock()
+		ready := len(app.asyncNotes[agent]) > 0
+		app.mu.Unlock()
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("async hook context was not ingested")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
