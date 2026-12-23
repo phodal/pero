@@ -69,21 +69,21 @@ impl OwnedProcess {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            if self.child.try_wait()?.is_none() {
-                // Python venv `Scripts/python.exe` is a redirector. Killing only
-                // that leader can leave the real interpreter bound to the port.
-                let killed = Command::new("taskkill")
-                    .args(["/PID", &self.child.id().to_string(), "/T", "/F"])
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .creation_flags(0x08000000)
-                    .status();
-                if killed.as_ref().map(|status| !status.success()).unwrap_or(true)
-                    && self.child.try_wait()?.is_none()
-                {
-                    self.child.kill()?;
-                }
+            // Python venv `Scripts/python.exe` is a redirector. Killing only
+            // that leader can leave the real interpreter bound to the port.
+            // The leader may already have exited while children remain, so
+            // always ask taskkill to stop the tree and ignore "not found".
+            let killed = Command::new("taskkill")
+                .args(["/PID", &self.child.id().to_string(), "/T", "/F"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .creation_flags(0x08000000)
+                .status();
+            if killed.as_ref().map(|status| !status.success()).unwrap_or(true)
+                && self.child.try_wait()?.is_none()
+            {
+                self.child.kill()?;
             }
         }
         #[cfg(all(not(unix), not(windows)))]
