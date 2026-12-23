@@ -238,8 +238,6 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   const activeNow = useRef(active), focusNow = useRef(focus), restored = useRef(false), stateReady = useRef(false);
   activeNow.current = active; focusNow.current = focus;
   const persistView = useRef<() => void>(() => {});
-  const zoomStateNow = useRef(zoomState);
-  zoomStateNow.current = zoomState;
   // Flushing the reading position must not turn responsive Fit page into a
   // fixed scale when records or Chat change the available reading space.
   useEffect(() => {
@@ -263,10 +261,12 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
     const persist = () => {
       if (!alive || !stateReady.current) return;
       const metrics = scroll.getMetrics(), pluginZoom = zoom.getState();
-      // Fit page can paint a new scale before the plugin getter catches up.
-      // Persist the same currentZoomLevel the Fit page label shows.
-      const scale = zoomStateNow.current.currentZoomLevel || pluginZoom.currentZoomLevel;
-      const zoomLevel = zoomStateNow.current.zoomLevel ?? pluginZoom.zoomLevel;
+      // useZoom's React state lags one render behind the plugin. Persist the
+      // live getter so a synchronous onStateChange or restore cannot write the
+      // previous zoom or zoomMode. Fit page still re-persists after React
+      // publishes the settled currentZoomLevel.
+      const scale = pluginZoom.currentZoomLevel;
+      const zoomLevel = pluginZoom.zoomLevel;
       const page = metrics.pageVisibilityMetrics.find(item => item.pageNumber === metrics.currentPage);
       if (!page || !scale) return;
       const live = selected.getState().selection;

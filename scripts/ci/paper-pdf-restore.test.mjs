@@ -60,3 +60,51 @@ for (const mode of ['saved', 'fit-page', 'focus', 'focus-before-layout']) {
     host.unmount(); viewer.unmount();
   });
 }
+
+test('PDF persist reads live plugin zoom when React zoomState lags', async () => {
+  const document = { id: 'pdf', fileDigest: 'digest', paperId: 'paper', pages: [{ number: 1, text: '', width: 100, height: 200 }] };
+  const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 1, zoom: 1.75, position: { x: 3, y: 7 }, selection: null, mode: 'pdf' };
+  const listeners = new Set(), zoomListeners = new Set();
+  let ready = false;
+  const stop = () => () => {};
+  const scroll = { getMetrics: () => ({ currentPage: 1, pageVisibilityMetrics: ready ? [{ pageNumber: 1, original: { pageX: 0, pageY: 0 }, viewportX: 0, viewportY: 0 }] : [] }), onScroll: stop, scrollToPage() {} };
+  const scrollCapability = { forDocument: () => scroll, onLayoutReady: callback => { listeners.add(callback); return () => listeners.delete(callback); } };
+  // React useZoom starts from Fit page and only updates after a later render.
+  // The plugin getter and onStateChange already hold the restored numeric zoom.
+  let pluginZoom = { currentZoomLevel: 1.15, zoomLevel: 'fit-page' };
+  const zoom = {
+    requestZoom: value => { pluginZoom = { currentZoomLevel: value, zoomLevel: value }; for (const listener of zoomListeners) listener(pluginZoom); },
+    getState: () => pluginZoom,
+    onStateChange: callback => { zoomListeners.add(callback); return () => zoomListeners.delete(callback); },
+  };
+  const selected = { getState: () => ({ selection: null }), onSelectionChange: stop, onBeginSelection: stop, onEndSelection: stop, onEmptySpaceClick: stop, setSelection: () => ({ toPromise: () => Promise.resolve() }) };
+  const components = paperComponents({}, { modules: {
+    '@embedpdf/pdfium/pdfium.wasm': '/pdfium.wasm',
+    '@embedpdf/core': { createPluginRegistration: (plugin, config) => ({ plugin, config }) },
+    '@embedpdf/core/react': { EmbedPDF: 'EmbedPDF', useStoreState: () => ({ plugins: {} }) },
+    '@embedpdf/engines/react': { usePdfiumEngine: () => ({ engine: {} }) },
+    '@embedpdf/plugin-scroll/react': { useScroll: () => ({ state: { currentPage: 1 } }), useScrollCapability: () => ({ provides: scrollCapability }) },
+    '@embedpdf/plugin-zoom/react': { ZoomMode: { FitPage: 'fit-page' }, useZoom: () => ({ provides: zoom, state: { currentZoomLevel: 1.15, zoomLevel: 'fit-page' } }) },
+    '@embedpdf/plugin-selection/react': { useSelectionCapability: () => ({ provides: { forDocument: () => selected } }) },
+    '@embedpdf/plugin-capture/react': { useCapture: () => ({ state: {} }) },
+    '@embedpdf/plugin-viewport/react': { useViewportCapability: () => ({ provides: { forDocument: () => ({ getMetrics: () => ({ clientWidth: 800, clientHeight: 600 }), isGated: () => false, onViewportChange: stop }) } }) },
+  }, globals: { URL, location: { href: 'https://reader.example/' }, window: { document: { addEventListener() {}, removeEventListener() {} } } } });
+  components.storage.set('pero.paper.pdf-view:pdf:digest', JSON.stringify(initial));
+  const viewer = components.mount(components.PdfViewer, { document, annotations: [], api: {}, t: key => key, active: true, focus: null, chrome: { toolbar: null, preserveView: { current: null }, onNavigate() {} }, onText() {} });
+  const content = viewer.tree.props.children[0]({ activeDocumentId: 'pdf' });
+  const pages = content.props.children[0]({ isLoaded: true, isError: false });
+  const host = components.mount(pages.type, pages.props);
+  ready = true;
+  for (const callback of listeners) callback({ documentId: 'pdf' });
+  await drain();
+  host.props.chrome.preserveView.current();
+  const persisted = JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest'));
+  assert.equal(persisted.zoom, 1.75);
+  assert.equal(persisted.zoomMode, undefined, 'stale Fit page React state must not overwrite a restored numeric zoom');
+  pluginZoom = { currentZoomLevel: 1.14, zoomLevel: 'fit-page' };
+  for (const listener of zoomListeners) listener(pluginZoom);
+  const fitted = JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest'));
+  assert.equal(fitted.zoom, 1.14, 'Fit page persist must use the live plugin scale');
+  assert.equal(fitted.zoomMode, 'fit-page');
+  host.unmount(); viewer.unmount();
+});
