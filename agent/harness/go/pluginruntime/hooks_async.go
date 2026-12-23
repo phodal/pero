@@ -56,9 +56,17 @@ func (app *HookApp) startAsyncHook(agent *harness.Agent, selected runnableHook, 
 	app.mu.Unlock()
 	go func() {
 		defer app.forgetAsyncFlight(flight)
-		defer close(flight.done)
 		defer app.calls.Done()
 		defer cancel()
+		finished := false
+		finish := func() {
+			if finished {
+				return
+			}
+			finished = true
+			close(flight.done)
+		}
+		defer finish()
 		err := started.Wait()
 		close(flight.exited)
 		if app.closing() {
@@ -80,22 +88,24 @@ func (app *HookApp) startAsyncHook(agent *harness.Agent, selected runnableHook, 
 			}
 		}
 		decision, parseErr := claudehooks.ParseDecision(hook.Event, started.Stdout.Bytes(), started.Stderr.Bytes(), started.ExitCode(err))
+		if parseErr == nil && (decision.AdditionalContext != "" || decision.SystemMessage != "") {
+			text := strings.TrimSpace(decision.SystemMessage + "\n" + decision.AdditionalContext)
+			app.mu.Lock()
+			if app.asyncNotes == nil {
+				app.asyncNotes = map[*harness.Agent][]string{}
+			}
+			app.asyncNotes[agent] = append(app.asyncNotes[agent], text)
+			if selected.onceID != "" && hook.Once && err == nil {
+				app.retireSkillHookLocked(agent, selected.onceID)
+			}
+			app.mu.Unlock()
+		}
+		// Join waits for note ingestion, not terminal output. A stalled /dev/tty
+		// write must not hold the next PreStep after the hook has already exited.
+		finish()
 		if parseErr == nil {
 			app.writeTerminal(decision.TerminalSequence)
 		}
-		if parseErr != nil || decision.AdditionalContext == "" && decision.SystemMessage == "" {
-			return
-		}
-		text := strings.TrimSpace(decision.SystemMessage + "\n" + decision.AdditionalContext)
-		app.mu.Lock()
-		if app.asyncNotes == nil {
-			app.asyncNotes = map[*harness.Agent][]string{}
-		}
-		app.asyncNotes[agent] = append(app.asyncNotes[agent], text)
-		if selected.onceID != "" && hook.Once && err == nil {
-			app.retireSkillHookLocked(agent, selected.onceID)
-		}
-		app.mu.Unlock()
 	}()
 	return nil
 }
@@ -111,9 +121,9 @@ func (app *HookApp) forgetAsyncFlight(flight *asyncHookFlight) {
 	}
 }
 
-func (app *HookApp) joinExitedAsyncHooks(agent *harness.Agent) {
+func (app *HookApp) joinExitedAsyncHooks(ctx context.Context, agent *harness.Agent) error {
 	if agent == nil {
-		return
+		return nil
 	}
 	app.mu.Lock()
 	flights := append([]*asyncHookFlight(nil), app.asyncFlights...)
@@ -124,10 +134,15 @@ func (app *HookApp) joinExitedAsyncHooks(agent *harness.Agent) {
 		}
 		select {
 		case <-flight.exited:
-			<-flight.done
+			select {
+			case <-flight.done:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		default:
 		}
 	}
+	return nil
 }
 
 func (app *HookApp) deliverAsyncNotes(input *harness.StepInput) {

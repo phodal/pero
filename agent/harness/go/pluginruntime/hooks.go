@@ -183,7 +183,9 @@ func (app *HookApp) register(run *point.Run) error {
 		}
 	}
 	if _, err := hooks.PreStep.Use(run, func(ctx context.Context, input harness.StepInput, next point.Next[harness.StepInput]) (harness.StepInput, error) {
-		app.joinExitedAsyncHooks(input.Agent)
+		if err := app.joinExitedAsyncHooks(ctx, input.Agent); err != nil {
+			return input, err
+		}
 		app.deliverAsyncNotes(&input)
 		err := app.withAgent(ctx, input.Agent, func(ctx context.Context, state *hookAgentState) error { return app.prepare(ctx, &input, state) })
 		if err != nil {
