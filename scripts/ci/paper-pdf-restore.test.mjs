@@ -108,3 +108,78 @@ test('PDF persist reads live plugin zoom when React zoomState lags', async () =>
   assert.equal(fitted.zoomMode, 'fit-page');
   host.unmount(); viewer.unmount();
 });
+
+test('PDF restore does not persist the previous page before the saved page is current', async () => {
+  const document = { id: 'pdf', fileDigest: 'digest', paperId: 'paper', pages: [{ number: 1, text: '', width: 100, height: 200 }, { number: 2, text: '', width: 100, height: 200 }] };
+  const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 2, zoom: 1.75, position: { x: 3, y: 7 }, selection: null, mode: 'pdf' };
+  const listeners = new Set(), scrollListeners = new Set();
+  let ready = false, currentPage = 1;
+  const stop = () => () => {};
+  const metrics = () => ({ currentPage, pageVisibilityMetrics: ready ? [{ pageNumber: currentPage, original: { pageX: 0, pageY: 0 }, viewportX: 0, viewportY: 0 }] : [] });
+  const scroll = { getMetrics: metrics, onScroll: callback => { scrollListeners.add(callback); return () => scrollListeners.delete(callback); }, scrollToPage() {} };
+  const scrollCapability = { forDocument: () => scroll, onLayoutReady: callback => { listeners.add(callback); return () => listeners.delete(callback); } };
+  const zoom = { requestZoom() {}, getState: () => ({ currentZoomLevel: 1.75, zoomLevel: 1.75 }), onStateChange: stop };
+  const selected = { getState: () => ({ selection: null }), onSelectionChange: stop, onBeginSelection: stop, onEndSelection: stop, onEmptySpaceClick: stop, setSelection: () => ({ toPromise: () => Promise.resolve() }) };
+  const components = paperComponents({}, { modules: {
+    '@embedpdf/pdfium/pdfium.wasm': '/pdfium.wasm',
+    '@embedpdf/core': { createPluginRegistration: (plugin, config) => ({ plugin, config }) },
+    '@embedpdf/core/react': { EmbedPDF: 'EmbedPDF', useStoreState: () => ({ plugins: {} }) },
+    '@embedpdf/engines/react': { usePdfiumEngine: () => ({ engine: {} }) },
+    '@embedpdf/plugin-scroll/react': { useScroll: () => ({ state: { currentPage: 1 } }), useScrollCapability: () => ({ provides: scrollCapability }) },
+    '@embedpdf/plugin-zoom/react': { ZoomMode: { FitPage: 'fit-page' }, useZoom: () => ({ provides: zoom, state: { currentZoomLevel: 1.75, zoomLevel: 1.75 } }) },
+    '@embedpdf/plugin-selection/react': { useSelectionCapability: () => ({ provides: { forDocument: () => selected } }) },
+    '@embedpdf/plugin-capture/react': { useCapture: () => ({ state: {} }) },
+    '@embedpdf/plugin-viewport/react': { useViewportCapability: () => ({ provides: { forDocument: () => ({ getMetrics: () => ({ clientWidth: 800, clientHeight: 600 }), isGated: () => false, onViewportChange: stop }) } }) },
+  }, globals: { URL, location: { href: 'https://reader.example/' }, window: { document: { addEventListener() {}, removeEventListener() {} } } } });
+  components.storage.set('pero.paper.pdf-view:pdf:digest', JSON.stringify(initial));
+  const viewer = components.mount(components.PdfViewer, { document, annotations: [], api: {}, t: key => key, active: true, focus: null, chrome: { toolbar: null, preserveView: { current: null }, onNavigate() {} }, onText() {} });
+  const content = viewer.tree.props.children[0]({ activeDocumentId: 'pdf' });
+  const pages = content.props.children[0]({ isLoaded: true, isError: false });
+  const host = components.mount(pages.type, pages.props);
+  ready = true;
+  for (const callback of listeners) callback({ documentId: 'pdf' });
+  await drain();
+  host.props.chrome.preserveView.current();
+  assert.equal(JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest')).page, 2, 'restore must not overwrite the saved page while the viewport is still on page 1');
+  currentPage = 2;
+  for (const callback of scrollListeners) callback();
+  assert.equal(JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest')).page, 2, 'persistence resumes once the restored page is current');
+  host.unmount();
+  viewer.unmount();
+});
+
+test('PDF restore teardown keeps the saved page while the viewport is still leaving page 1', async () => {
+  const document = { id: 'pdf', fileDigest: 'digest', paperId: 'paper', pages: [{ number: 1, text: '', width: 100, height: 200 }, { number: 2, text: '', width: 100, height: 200 }] };
+  const initial = { schema: 1, documentId: 'pdf', fileDigest: 'digest', page: 2, zoom: 1.15, position: { x: 0, y: 0 }, selection: null, mode: 'pdf', zoomMode: 'fit-page' };
+  const listeners = new Set();
+  let ready = false;
+  const stop = () => () => {};
+  const scroll = { getMetrics: () => ({ currentPage: 1, pageVisibilityMetrics: ready ? [{ pageNumber: 1, original: { pageX: 0, pageY: 0 }, viewportX: 0, viewportY: 0 }] : [] }), onScroll: stop, scrollToPage() {} };
+  const scrollCapability = { forDocument: () => scroll, onLayoutReady: callback => { listeners.add(callback); return () => listeners.delete(callback); } };
+  const zoom = { requestZoom() {}, getState: () => ({ currentZoomLevel: 1.15, zoomLevel: 'fit-page' }), onStateChange: stop };
+  const selected = { getState: () => ({ selection: null }), onSelectionChange: stop, onBeginSelection: stop, onEndSelection: stop, onEmptySpaceClick: stop, setSelection: () => ({ toPromise: () => Promise.resolve() }) };
+  const components = paperComponents({}, { modules: {
+    '@embedpdf/pdfium/pdfium.wasm': '/pdfium.wasm',
+    '@embedpdf/core': { createPluginRegistration: (plugin, config) => ({ plugin, config }) },
+    '@embedpdf/core/react': { EmbedPDF: 'EmbedPDF', useStoreState: () => ({ plugins: {} }) },
+    '@embedpdf/engines/react': { usePdfiumEngine: () => ({ engine: {} }) },
+    '@embedpdf/plugin-scroll/react': { useScroll: () => ({ state: { currentPage: 1 } }), useScrollCapability: () => ({ provides: scrollCapability }) },
+    '@embedpdf/plugin-zoom/react': { ZoomMode: { FitPage: 'fit-page' }, useZoom: () => ({ provides: zoom, state: { currentZoomLevel: 1.15, zoomLevel: 'fit-page' } }) },
+    '@embedpdf/plugin-selection/react': { useSelectionCapability: () => ({ provides: { forDocument: () => selected } }) },
+    '@embedpdf/plugin-capture/react': { useCapture: () => ({ state: {} }) },
+    '@embedpdf/plugin-viewport/react': { useViewportCapability: () => ({ provides: { forDocument: () => ({ getMetrics: () => ({ clientWidth: 800, clientHeight: 600 }), isGated: () => false, onViewportChange: stop }) } }) },
+  }, globals: { URL, location: { href: 'https://reader.example/' }, window: { document: { addEventListener() {}, removeEventListener() {} } } } });
+  components.storage.set('pero.paper.pdf-view:pdf:digest', JSON.stringify(initial));
+  const viewer = components.mount(components.PdfViewer, { document, annotations: [], api: {}, t: key => key, active: true, focus: null, chrome: { toolbar: null, preserveView: { current: null }, onNavigate() {} }, onText() {} });
+  const content = viewer.tree.props.children[0]({ activeDocumentId: 'pdf' });
+  const pages = content.props.children[0]({ isLoaded: true, isError: false });
+  const host = components.mount(pages.type, pages.props);
+  ready = true;
+  for (const callback of listeners) callback({ documentId: 'pdf' });
+  await drain();
+  host.unmount();
+  const persisted = JSON.parse(components.storage.get('pero.paper.pdf-view:pdf:digest'));
+  assert.equal(persisted.page, 2, 'teardown during a pending Fit page restore must keep the saved page');
+  assert.equal(persisted.zoomMode, 'fit-page');
+  viewer.unmount();
+});

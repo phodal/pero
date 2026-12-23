@@ -257,10 +257,14 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   useEffect(() => {
     if (!scroll || !zoom || !selection || !scrollCapability) return;
     const selected = selection.forDocument(documentId);
-    let alive = true;
+    let alive = true, restorePage: number | null = null, restoreFrom: number | null = null;
     const persist = () => {
       if (!alive || !stateReady.current) return;
       const metrics = scroll.getMetrics(), pluginZoom = zoom.getState();
+      // scrollToPage is asynchronous. Keep the saved page until the viewport
+      // lands on the requested page, or the user navigates somewhere else.
+      if (restorePage !== null && metrics.currentPage !== restorePage && metrics.currentPage === restoreFrom) return;
+      if (restorePage !== null) { restorePage = null; restoreFrom = null; }
       // useZoom's React state lags one render behind the plugin. Persist the
       // live getter so a synchronous onStateChange or restore cannot write the
       // previous zoom or zoomMode. Fit page still re-persists after React
@@ -290,6 +294,8 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       if (initial && !focusNow.current && initial.zoomMode !== 'fit-page') zoom.requestZoom(initial.zoom);
       if (!initial || focusNow.current) { stateReady.current = true; persist(); return; }
       if (initial.zoomMode === 'fit-page') fitPageAnchor.current = initial.page;
+      restoreFrom = scroll.getMetrics().currentPage;
+      restorePage = initial.page;
       scroll.scrollToPage({ pageNumber: initial.page, behavior: 'auto',
         ...(initial.zoomMode !== 'fit-page' ? { pageCoordinates: initial.position, alignX: 0, alignY: 0 } : {}) });
       // Enable writes before selection restore finishes. Fit page can settle
