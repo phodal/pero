@@ -587,7 +587,7 @@ printf done > "$CLAUDE_PLUGIN_ROOT/async-finished"`)
 		}
 		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}}}}, nil
 	})
-	h, _ := testHookHarness(t, adapter, plugins.Package{Root: root, Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{hook}}, 0)
+	h, app := testHookHarness(t, adapter, plugins.Package{Root: root, Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{hook}}, 0)
 	if _, err := h.RegisterTool(t.Context(), "fixture-bash", harness.Tool{Schema: harness.ToolSchema{Name: "Bash", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}`)}, Execute: func(context.Context, json.RawMessage) (harness.ToolResult, error) {
 		bodies.Add(1)
 		return harness.ToolResult{Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "ok"}}}, nil
@@ -614,8 +614,34 @@ printf done > "$CLAUDE_PLUGIN_ROOT/async-finished"`)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// The script writes async-finished before the process exits and before the
+	// runtime stores additionalContext. Wait until that note is ingested.
+	for {
+		app.mu.Lock()
+		ready := len(app.asyncNotes[agent]) > 0
+		app.mu.Unlock()
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("async hook context was not ingested")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err := prompt(t, agent, "next"); err != nil || calls.Load() < 3 {
 		t.Fatalf("next turn failed: calls=%d error=%v", calls.Load(), err)
+	}
+	for {
+		app.mu.Lock()
+		remaining := len(app.asyncFlights)
+		app.mu.Unlock()
+		if remaining == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("completed async hook left %d flights", remaining)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -685,6 +711,131 @@ func TestHookOnFailureChoosesWhetherTheToolRuns(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestJoinExitedAsyncHooksHonorsCancellation(t *testing.T) {
+	h, app := testHookHarness(t, harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
+		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "ok"}}}}, nil
+	}), plugins.Package{Root: t.TempDir(), Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{scriptHook(t, t.TempDir(), "SessionStart", "true")}}, 0)
+	agent, err := h.Agents().Create(t.Context(), harness.AgentOptions{ID: "join-cancel", CWD: t.TempDir(), Provider: "fixture", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	flight := &asyncHookFlight{agent: agent, exited: make(chan struct{}), done: make(chan struct{})}
+	close(flight.exited)
+	app.mu.Lock()
+	app.asyncFlights = append(app.asyncFlights, flight)
+	app.mu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := app.joinExitedAsyncHooks(ctx, agent); !errors.Is(err, context.Canceled) {
+		t.Fatalf("join error = %v", err)
+	}
+}
+
+func TestAsyncHookJoinDoesNotWaitForTerminalWrite(t *testing.T) {
+	root := t.TempDir()
+	hook := scriptHook(t, root, "PostToolUse", `while [ ! -f "$CLAUDE_PLUGIN_ROOT/release-async" ]; do sleep 0.05; done
+printf '%s' '{"additionalContext":"async result","terminalSequence":"\u0007"}'`)
+	hook.Async = true
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	adapter := harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
+		if calls.Add(1) == 1 {
+			return harness.Completion{Finish: harness.FinishToolCalls, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockToolCall, Name: "Bash", ToolCallID: "bash", Arguments: json.RawMessage(`{"command":"printf ok"}`)}}}}, nil
+		}
+		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "done"}}}}, nil
+	})
+	h, app := testHookHarness(t, adapter, plugins.Package{Root: root, Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{hook}}, 0)
+	app.options.EmitTerminal = func(string) {
+		close(started)
+		<-release
+	}
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	if _, err := h.RegisterTool(t.Context(), "fixture-bash", harness.Tool{Schema: harness.ToolSchema{Name: "Bash", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}`)}, Execute: func(context.Context, json.RawMessage) (harness.ToolResult, error) {
+		return harness.ToolResult{Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "ok"}}}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	agent, err := h.Agents().Create(t.Context(), harness.AgentOptions{ID: "async-terminal", CWD: root, Provider: "fixture", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prompt(t, agent, "run"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "release-async"), []byte("go"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		app.mu.Lock()
+		ready := len(app.asyncNotes[agent]) > 0
+		app.mu.Unlock()
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("async hook context was not ingested")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	joined := make(chan error, 1)
+	go func() { joined <- app.joinExitedAsyncHooks(t.Context(), agent) }()
+	select {
+	case err := <-joined:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("join waited for the blocked terminal write")
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("terminal write did not start after notes were stored")
+	}
+	close(release)
+}
+
+func TestDrainClearsAsyncFlights(t *testing.T) {
+	h, err := harness.Boot(t.Context(), harness.Options{Adapter: harness.AdapterFunc(func(context.Context, harness.GenerateRequest, func(harness.StreamChunk) error) (harness.Completion, error) {
+		return harness.Completion{Finish: harness.FinishStop, Message: harness.Message{Role: harness.RoleAssistant, Content: []harness.ContentBlock{{Type: harness.BlockText, Text: "ok"}}}}, nil
+	}), AdapterProviders: []string{"fixture"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := MountHooks(t.Context(), h, []plugins.Package{{Root: t.TempDir(), Definition: plugins.Plugin{Name: "fixture"}, Hooks: []claudehooks.Hook{scriptHook(t, t.TempDir(), "SessionStart", "true")}}}, HookOptions{Shell: "/bin/sh", Environment: []string{"PATH=/usr/bin:/bin"}, StateDirectory: t.TempDir(), MaxStopBlocks: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := h.Agents().Create(t.Context(), harness.AgentOptions{ID: "drain-flights", CWD: t.TempDir(), Provider: "fixture", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.asyncFlights = append(app.asyncFlights, &asyncHookFlight{agent: agent, exited: make(chan struct{}), done: make(chan struct{})})
+	app.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	remaining := len(app.asyncFlights)
+	app.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("drain left %d flights", remaining)
+	}
+	_ = h.Dispose(ctx)
+	_ = h.Drain(ctx)
 }
 
 func jsonString(value string) string {

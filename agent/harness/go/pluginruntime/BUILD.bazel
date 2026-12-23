@@ -7,6 +7,7 @@ go_library(
         "hook_failure.go",
         "hooks.go",
         "hooks_agent.go",
+        "hooks_async.go",
         "hooks_batch.go",
         "hooks_dirs.go",
         "hooks_display.go",
