@@ -136,6 +136,11 @@ func (a *Adapter) preferMessagesFiles(ctx context.Context, wire *messages.Reques
 			workers.Go(func() {
 				for i := range pending {
 					image := distinct[i]
+					// An upload that has started is Files progress. The idle
+					// window must not expire while that request is still in flight.
+					if onResolved != nil {
+						onResolved()
+					}
 					record, err := a.resolveMessagesFile(batch, &admission, image.digest, image.source)
 					if err != nil {
 						cancel()
