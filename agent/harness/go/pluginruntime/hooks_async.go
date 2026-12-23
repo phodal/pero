@@ -55,6 +55,7 @@ func (app *HookApp) startAsyncHook(agent *harness.Agent, selected runnableHook, 
 	app.calls.Add(1)
 	app.mu.Unlock()
 	go func() {
+		defer app.forgetAsyncFlight(flight)
 		defer close(flight.done)
 		defer app.calls.Done()
 		defer cancel()
@@ -97,6 +98,17 @@ func (app *HookApp) startAsyncHook(agent *harness.Agent, selected runnableHook, 
 		app.mu.Unlock()
 	}()
 	return nil
+}
+
+func (app *HookApp) forgetAsyncFlight(flight *asyncHookFlight) {
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	for i, current := range app.asyncFlights {
+		if current == flight {
+			app.asyncFlights = append(app.asyncFlights[:i], app.asyncFlights[i+1:]...)
+			return
+		}
+	}
 }
 
 func (app *HookApp) joinExitedAsyncHooks(agent *harness.Agent) {

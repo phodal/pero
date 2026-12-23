@@ -631,6 +631,18 @@ printf done > "$CLAUDE_PLUGIN_ROOT/async-finished"`)
 	if err := prompt(t, agent, "next"); err != nil || calls.Load() < 3 {
 		t.Fatalf("next turn failed: calls=%d error=%v", calls.Load(), err)
 	}
+	for {
+		app.mu.Lock()
+		remaining := len(app.asyncFlights)
+		app.mu.Unlock()
+		if remaining == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("completed async hook left %d flights", remaining)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func TestHookReceivesPluginDataDirectory(t *testing.T) {
