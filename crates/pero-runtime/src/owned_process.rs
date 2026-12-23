@@ -1,4 +1,6 @@
-//! One Host-owned process group, shared by App services and compute adapters.
+//! One Host-owned process tree, shared by App services and compute adapters.
+//! Unix uses a process group. Windows uses `taskkill /T` so a venv redirector
+//! cannot leave the real interpreter listening after the App is disabled.
 use std::{
     process::{Child, Command, ExitStatus},
     time::{Duration, Instant},
@@ -64,7 +66,27 @@ impl OwnedProcess {
                 libc::kill(group, libc::SIGKILL);
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            if self.child.try_wait()?.is_none() {
+                // Python venv `Scripts/python.exe` is a redirector. Killing only
+                // that leader can leave the real interpreter bound to the port.
+                let killed = Command::new("taskkill")
+                    .args(["/PID", &self.child.id().to_string(), "/T", "/F"])
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .creation_flags(0x08000000)
+                    .status();
+                if killed.as_ref().map(|status| !status.success()).unwrap_or(true)
+                    && self.child.try_wait()?.is_none()
+                {
+                    self.child.kill()?;
+                }
+            }
+        }
+        #[cfg(all(not(unix), not(windows)))]
         {
             if self.child.try_wait()?.is_none() {
                 self.child.kill()?;
