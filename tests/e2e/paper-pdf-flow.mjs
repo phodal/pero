@@ -412,6 +412,9 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await page.mouse.down(); await page.mouse.move(reopenBox.x + s.x2 * reopenBox.width, reopenBox.y + s.y * reopenBox.height, { steps: 20 }); await page.mouse.up();
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
   await expect.poll(async () => (await storedView()).selection).not.toBeNull();
+  // Selection remounts the toolbar and Fit page reacts asynchronously. Persist
+  // the settled fit, page, and selection that Desktop restart must restore.
+  await waitForFit(1, true);
   return { paper, figure, fileDigest: result.document.fileDigest, targetPage, readerState: await storedView() };
 }
 
@@ -433,8 +436,18 @@ export async function reopenPdf({ frame, saved, page }) {
     throw error;
   }
   await expect(frame.locator('.pa-reader-tools').getByRole('spinbutton', { name: 'Page', exact: true })).toHaveValue(String(saved.readerState.page));
+  const viewKey = `pero.paper.pdf-view:${saved.readerState.documentId}:${saved.fileDigest}`;
+  // Fit page boots at the plugin default, then refits the restored viewport.
+  await expect.poll(async () => {
+    const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), viewKey);
+    const label = await frame.locator('.pa-reader-tools').getByRole('button', { name: 'Fit page', exact: true }).innerText();
+    return restored?.zoomMode === 'fit-page' && restored.page === saved.readerState.page
+      && !!restored.selection && label === `${Math.round(restored.zoom * 100)}%`;
+  }).toBe(true);
+  expect(saved.readerState.zoomMode).toBe('fit-page');
   await expect(frame.locator('.pa-reader-tools').getByRole('button', { name: 'Fit page', exact: true })).toHaveText(`${Math.round(saved.readerState.zoom * 100)}%`);
-  const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), `pero.paper.pdf-view:${saved.readerState.documentId}:${saved.fileDigest}`);
+  const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), viewKey);
+  expect(restored.zoomMode).toBe('fit-page');
   expect(restored.selection).toEqual(saved.readerState.selection);
   await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
   await closePaperChat(page, frame);
