@@ -584,11 +584,22 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           python - <<'PY'
-          import hashlib, os, urllib.request
+          import hashlib, os, time, urllib.request
           from pathlib import Path
           from paper_agent.fisher_result import PDF_URL, PDF_SHA256
-          with urllib.request.urlopen(PDF_URL, timeout=30) as response:
-              data = response.read(20_000_001)
+          last_error = None
+          for attempt in range(5):
+              try:
+                  with urllib.request.urlopen(PDF_URL, timeout=30) as response:
+                      data = response.read(20_000_001)
+                  last_error = None
+                  break
+              except OSError as error:
+                  last_error = error
+                  if attempt < 4:
+                      time.sleep(2 ** attempt)
+          if last_error is not None:
+              raise last_error
           assert len(data) <= 20_000_000 and hashlib.sha256(data).hexdigest() == PDF_SHA256
           Path(os.environ['PERO_FISHER_PDF']).write_bytes(data)
           PY
