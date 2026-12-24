@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["gallery"]
+default = []
 native = ["dep:gpui-kit"]
 gallery = ["native", "dep:anyhow"]
 
