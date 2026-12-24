@@ -261,6 +261,10 @@ mod tests {
             (r#"{"method":"mcp.message"}"#, "mcp.session"),
             (r#"{"method":"icons"}"#, "icons"),
             (r#"{"method":"mcp"}"#, "mcp"),
+            (
+                r#"{"method":"settings.harness","id":"h1","settings":{"endpoint":"https://api.example.com","model":"m","encrypted_api_key":null},"api_key":""}"#,
+                "settings.harness:ok",
+            ),
             (r#"{"method":"settings.harness","id":"h1"}"#, "settings.harness:err"),
             (
                 r#"{"method":"settings.computer.get"}"#,
@@ -280,12 +284,28 @@ mod tests {
             (r#"{"method":"contribution"}"#, "contribution"),
             (r#"{"method":"documents"}"#, "documents"),
             (
+                r#"{"method":"apps","action":"automation","id":"a1","name":"paper-agent","request":{"method":"GET","path":"/api/research-watch"}}"#,
+                "apps.automation:ok",
+            ),
+            (
                 r#"{"method":"apps","action":"automation","id":"x"}"#,
                 "apps.automation:err",
             ),
             (r#"{"method":"apps","action":"list"}"#, "apps"),
             (r#"{"action":"local_worker_status"}"#, "local_worker"),
             (r#"{"action":"session_prompt"}"#, "agent_action"),
+            (
+                r#"{"method":"settings.remote","action":"session_prompt"}"#,
+                "agent_action",
+            ),
+            (
+                r#"{"method":"settings.locale","action":"local_worker_status","locale":"en"}"#,
+                "local_worker",
+            ),
+            (
+                r#"{"method":"settings.remote","id":"r1","connection":null}"#,
+                "settings.remote:ok",
+            ),
             (
                 r#"{"method":"settings.remote","id":""}"#,
                 "settings.remote:err",
