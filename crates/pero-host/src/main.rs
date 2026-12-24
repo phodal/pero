@@ -1,10 +1,9 @@
-use pero_contracts::{
-    EchoRequest, HostEvent, RemoteConnectionPreference, SetRemoteSettingsRequest,
-};
+use pero_contracts::{HostEvent, RemoteConnectionPreference};
 use std::{
     io::{self, BufRead, Write},
     sync::atomic::{AtomicBool, Ordering},
 };
+mod router;
 mod terminal;
 mod agents;
 mod artifacts;
@@ -127,312 +126,233 @@ fn main() -> io::Result<()> {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
-        let value: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-        if value.get("method").and_then(|v| v.as_str()) == Some("project_agent") {
-            agents.dispatch_project_agent(value);
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("pull_requests") {
-            pull_requests::dispatch(value, &agents);
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("workspace_files") {
-            workspace_files::dispatch(value, &agents);
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("workspace_changes") {
-            emit(changes.dispatch(value, &agents))?; continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("artifacts") {
-            emit(artifacts.dispatch(value, &agents))?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("automation") {
-            let event = match &mut automation {
-                Ok(owner) => owner.dispatch(value, &mut agents),
-                Err(error) => HostEvent::new("automation_error", value.get("id").and_then(|v|v.as_str()).map(str::to_owned), error.clone()),
-            };
-            emit(event)?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("terminal") {
-            terminals.dispatch(value);
-            continue;
-        }
-        if value
-            .get("method")
-            .and_then(|value| value.as_str())
-            .is_some_and(|method| method.starts_with("settings.mcp"))
-        {
-            agents.dispatch_mcp(value);
-            continue;
-        }
-        if value.get("method").and_then(|value| value.as_str()) .is_some_and(|method|matches!(method,"mcp.session"|"mcp.message")) {
-            agents.dispatch_mcp_session(value);
-            continue;
-        }
-        if value.get("method").and_then(|value| value.as_str()) == Some("icons") {
-            emit(icons.dispatch(value))?;
-            continue;
-        }
-        if value.get("method").and_then(|value| value.as_str()) == Some("mcp") {
-            if let Some(event) = mcp.dispatch(value, &agents, &locale) { emit(event)?; }
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("settings.harness") {
-            #[derive(serde::Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct Request {
-                method: String,
-                id: String,
-                settings: pero_contracts::harness_settings::HarnessSettings,
-                api_key: String,
+        match router::parse_frame(&line) {
+            router::HostRoute::ProjectAgent(value) => agents.dispatch_project_agent(value),
+            router::HostRoute::PullRequests(value) => pull_requests::dispatch(value, &agents),
+            router::HostRoute::WorkspaceFiles(value) => workspace_files::dispatch(value, &agents),
+            router::HostRoute::WorkspaceChanges(value) => emit(changes.dispatch(value, &agents))?,
+            router::HostRoute::Artifacts(value) => emit(artifacts.dispatch(value, &agents))?,
+            router::HostRoute::Automation { request_id, value } => {
+                let event = match &mut automation {
+                    Ok(owner) => owner.dispatch(value, &mut agents),
+                    Err(error) => HostEvent::new("automation_error", request_id, error.clone()),
+                };
+                emit(event)?;
             }
-            let mut event = HostEvent::new(
-                "harness_settings_error",
-                value.get("id").and_then(|v| v.as_str()).map(str::to_owned),
-                String::new(),
-            );
-            if let Ok(request) = serde_json::from_value::<Request>(value) {
-                let _ = (&request.method, &request.id);
-                if settings_path.as_deref().is_some_and(|path| {
-                    pero_runtime::settings::save_harness(path, &request.settings).is_ok()
-                }) {
+            router::HostRoute::Terminal(value) => terminals.dispatch(value),
+            router::HostRoute::SettingsMcp(value) => agents.dispatch_mcp(value),
+            router::HostRoute::McpSession(value) => agents.dispatch_mcp_session(value),
+            router::HostRoute::Icons(value) => emit(icons.dispatch(value))?,
+            router::HostRoute::Mcp(value) => {
+                if let Some(event) = mcp.dispatch(value, &agents, &locale) {
+                    emit(event)?;
+                }
+            }
+            router::HostRoute::SettingsHarness {
+                request_id,
+                request,
+            } => {
+                let mut event = HostEvent::new("harness_settings_error", request_id, String::new());
+                if let Some(request) = request
+                    && settings_path
+                        .as_deref()
+                        .is_some_and(|path| pero_runtime::settings::save_harness(path, &request.settings).is_ok())
+                {
                     agents.configure_harness(&request.settings, request.api_key);
                     event.kind = "harness_settings_saved".into();
                 }
-            }
-            emit(event)?;
-            continue;
-        }
-        if value
-            .get("method")
-            .and_then(|value| value.as_str())
-            .is_some_and(|method| method.starts_with("settings.computer"))
-        {
-            use pero_contracts::computer_runtime::ComputerSettingsRequest;
-            let mut event = HostEvent::new(
-                "computer_settings_error",
-                value
-                    .get("id")
-                    .and_then(|id| id.as_str())
-                    .map(str::to_owned),
-                String::new(),
-            );
-            if let Ok(request) = serde_json::from_value::<ComputerSettingsRequest>(value) {
-                use pero_runtime::settings::{load_computer, update_computer};
-                let path = settings_path.as_deref();
-                let settings = match request {
-                    ComputerSettingsRequest::Get {} => Some(path.map(load_computer).unwrap_or_default()),
-                    ComputerSettingsRequest::Set { enabled, .. } => path
-                        .and_then(|path| update_computer(path, |settings| settings.enabled = enabled).ok()),
-                    ComputerSettingsRequest::SetApplication { application_id, allowed, .. } =>
-                        path.and_then(|path| update_computer(path, |settings| {
-                            settings.set_application_allowed(application_id, allowed);
-                        }).ok()),
-                };
-                if let Some(settings) = settings {
-                    event.kind = "computer_settings".into();
-                    event.data = serde_json::json!(settings);
-                }
-            }
-            emit(event)?;
-            continue;
-        }
-        if value
-            .get("method")
-            .and_then(|method| method.as_str())
-            .is_some_and(|method| method.starts_with("settings.engram"))
-        {
-            use pero_contracts::engram::{EngramSettings, EngramSettingsRequest};
-            let mut event = HostEvent::new(
-                "engram_settings_error",
-                value.get("id").and_then(|id| id.as_str()).map(str::to_owned),
-                String::new(),
-            );
-            if let Ok(request) = serde_json::from_value::<EngramSettingsRequest>(value) {
-                let workspace = agents.workspace().to_path_buf();
-                let outcome = match request {
-                    EngramSettingsRequest::Get => Ok(()),
-                    EngramSettingsRequest::Set { enabled, binary } => {
-                        let settings = EngramSettings { enabled, binary };
-                        match settings_path.as_deref() {
-                            Some(path) => pero_runtime::settings::save_engram(path, &settings)
-                                .map_err(|_| "engram.invalid"),
-                            None => Err("engram.data_home"),
-                        }
-                    }
-                    EngramSettingsRequest::Document { scope, text } => {
-                        match settings_path.as_deref().and_then(|path| path.parent()) {
-                            None => Err("engram.data_home"),
-                            Some(home) => match scope.as_str() {
-                                "global" => pero_runtime::memory::write(home, None, &text),
-                                "project" => workspace.canonicalize().map_err(|_| "engram.workspace").and_then(|path| {
-                                    pero_runtime::memory::write(
-                                        home,
-                                        Some(&pero_runtime::engram::project_key(&path)),
-                                        &text,
-                                    )
-                                }),
-                                _ => Err("engram.document"),
-                            },
-                        }
-                    }
-                };
-                match outcome {
-                    Ok(()) => {
-                        let settings = settings_path.as_deref().map(pero_runtime::settings::load_engram).unwrap_or_default();
-                        event.kind = "engram_settings".into();
-                        event.data = serde_json::json!(pero_runtime::memory::page(
-                            &settings,
-                            settings_path.as_deref().and_then(|path| path.parent()),
-                            &workspace,
-                        ));
-                    }
-                    Err(key) => event.text = key.into(),
-                }
-            }
-            emit(event)?;
-            continue;
-        }
-        if value
-            .get("method")
-            .and_then(|v| v.as_str())
-            .is_some_and(|method| method.starts_with("settings.workbench"))
-        {
-            use pero_contracts::workbench::WorkbenchSettingsRequest;
-            let result = serde_json::from_value::<WorkbenchSettingsRequest>(value)
-                .ok()
-                .zip(settings_path.as_deref())
-                .and_then(|(request, path)| match request {
-                    WorkbenchSettingsRequest::Get => {
-                        Some(pero_runtime::settings::load_workbench(path))
-                    }
-                    WorkbenchSettingsRequest::Set { preferences } => {
-                        pero_runtime::settings::save_workbench(path, &preferences)
-                            .ok()
-                            .map(|_| preferences)
-                    }
-                });
-            let event = if let Some(preferences) = result {
-                let mut event = HostEvent::new("workbench_settings", None, String::new());
-                event.data = serde_json::to_value(preferences)?;
-                event
-            } else {
-                HostEvent::message("error", None, "error.preferences")
-            };
-            emit(event)?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("workspace") {
-            emit(workspace::dispatch(
-                workspace_store.as_mut(),
-                &mut documents,
-                value,
-            ))?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("project_sources") {
-            emit(project_sources::dispatch(settings_path.as_deref(), value, insights::now_ms().get().max(0) as u64))?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("contribution") {
-            contributions::dispatch(value);
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("documents") {
-            if let Some(event) =
-                documents::dispatch(&mut documents, workspace_store.as_mut(), value)
-            {
                 emit(event)?;
             }
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("apps") && value["action"] == "automation" {
-            #[derive(serde::Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct AppAutomation { method:String, action:String, id:String, name:pero_runtime::apps::AppName, request:automation::AppRequest }
-            let id=value["id"].as_str().map(str::to_owned);
-            let result=(|| {
-                let request:AppAutomation=serde_json::from_value(value).map_err(|e|e.to_string())?;
-                let _=(request.method,request.action);
-                apps.require_grant(&request.name,"automation")?;
-                let owner=automation.as_mut().map_err(|error|error.clone())?;
-                let response=owner.app_request(request.name.as_str(),request.request,&mut agents);
-                let _=request.id;
-                serde_json::to_value(response).map_err(|e|e.to_string())
-            })();
-            let mut event=HostEvent::new("apps_result",id,String::new());
-            event.data=match result{Ok(value)=>serde_json::json!({"ok":true,"value":value}),Err(error)=>serde_json::json!({"ok":false,"error":error})};
-            emit(event)?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("apps") {
-            apps.dispatch_async(value, &mut agents);
-            continue;
-        }
-        if value
-            .get("action")
-            .and_then(|action| action.as_str())
-            .is_some_and(|action| action.starts_with("local_worker_"))
-        {
-            workers.dispatch(value, settings_path.as_deref(), agents.catalog());
-            continue;
-        }
-        if value.get("action").is_some() {
-            agents.dispatch(value);
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("settings.remote") {
-            let request_id = value
-                .get("id")
-                .and_then(|id| id.as_str())
-                .filter(|id| !id.is_empty() && id.len() <= 128)
-                .map(str::to_string);
-            let saved = serde_json::from_value::<SetRemoteSettingsRequest>(value)
-                .ok()
-                .filter(|request| !request.id.is_empty() && request.id.len() <= 128)
-                .zip(settings_path.as_deref())
-                .is_some_and(|(request, path)| {
-                    let connection = match &request.connection {
-                        RemoteConnectionPreference::Configured(connection) => Some(connection),
-                        RemoteConnectionPreference::Disconnected(()) => None,
-                    };
-                    pero_runtime::settings::save_remote_connection(path, connection).is_ok()
-                });
-            emit(HostEvent::new(
-                if saved {
-                    "remote_settings_saved"
-                } else {
-                    "remote_settings_error"
-                },
+            router::HostRoute::SettingsComputer {
                 request_id,
-                String::new(),
-            ))?;
-            continue;
-        }
-        if value.get("method").and_then(|v| v.as_str()) == Some("settings.locale") {
-            let locale = value
-                .get("locale")
-                .and_then(|v| v.as_str())
-                .filter(|v| matches!(*v, "en" | "zh-CN"))
-                .filter(|_| value.as_object().is_some_and(|object| object.len() == 2));
-            let event = match (locale, settings_path.as_deref()) {
-                (Some(locale), Some(path))
-                    if pero_runtime::settings::save_locale(path, locale).is_ok() =>
-                {
-                    HostEvent::new("settings", None, locale.into())
+                request,
+            } => {
+                use pero_contracts::computer_runtime::ComputerSettingsRequest;
+                use pero_runtime::settings::{load_computer, update_computer};
+                let mut event = HostEvent::new("computer_settings_error", request_id, String::new());
+                if let Some(request) = request {
+                    let path = settings_path.as_deref();
+                    let settings = match request {
+                        ComputerSettingsRequest::Get {} => Some(path.map(load_computer).unwrap_or_default()),
+                        ComputerSettingsRequest::Set { enabled, .. } => path
+                            .and_then(|path| update_computer(path, |settings| settings.enabled = enabled).ok()),
+                        ComputerSettingsRequest::SetApplication {
+                            application_id,
+                            allowed,
+                            ..
+                        } => path.and_then(|path| {
+                            update_computer(path, |settings| {
+                                settings.set_application_allowed(application_id, allowed);
+                            })
+                            .ok()
+                        }),
+                    };
+                    if let Some(settings) = settings {
+                        event.kind = "computer_settings".into();
+                        event.data = serde_json::json!(settings);
+                    }
                 }
-                _ => HostEvent::message("error", None, "error.settings"),
-            };
-            emit(event)?;
-            continue;
+                emit(event)?;
+            }
+            router::HostRoute::SettingsEngram {
+                request_id,
+                request,
+            } => {
+                use pero_contracts::engram::{EngramSettings, EngramSettingsRequest};
+                let mut event = HostEvent::new("engram_settings_error", request_id, String::new());
+                if let Some(request) = request {
+                    let workspace = agents.workspace().to_path_buf();
+                    let outcome = match request {
+                        EngramSettingsRequest::Get => Ok(()),
+                        EngramSettingsRequest::Set { enabled, binary } => {
+                            let settings = EngramSettings { enabled, binary };
+                            match settings_path.as_deref() {
+                                Some(path) => pero_runtime::settings::save_engram(path, &settings)
+                                    .map_err(|_| "engram.invalid"),
+                                None => Err("engram.data_home"),
+                            }
+                        }
+                        EngramSettingsRequest::Document { scope, text } => {
+                            match settings_path.as_deref().and_then(|path| path.parent()) {
+                                None => Err("engram.data_home"),
+                                Some(home) => match scope.as_str() {
+                                    "global" => pero_runtime::memory::write(home, None, &text),
+                                    "project" => workspace
+                                        .canonicalize()
+                                        .map_err(|_| "engram.workspace")
+                                        .and_then(|path| {
+                                            pero_runtime::memory::write(
+                                                home,
+                                                Some(&pero_runtime::engram::project_key(&path)),
+                                                &text,
+                                            )
+                                        }),
+                                    _ => Err("engram.document"),
+                                },
+                            }
+                        }
+                    };
+                    match outcome {
+                        Ok(()) => {
+                            let settings = settings_path
+                                .as_deref()
+                                .map(pero_runtime::settings::load_engram)
+                                .unwrap_or_default();
+                            event.kind = "engram_settings".into();
+                            event.data = serde_json::json!(pero_runtime::memory::page(
+                                &settings,
+                                settings_path.as_deref().and_then(|path| path.parent()),
+                                &workspace,
+                            ));
+                        }
+                        Err(key) => event.text = key.into(),
+                    }
+                }
+                emit(event)?;
+            }
+            router::HostRoute::SettingsWorkbench(request) => {
+                use pero_contracts::workbench::WorkbenchSettingsRequest;
+                let result = request
+                    .zip(settings_path.as_deref())
+                    .and_then(|(request, path)| match request {
+                        WorkbenchSettingsRequest::Get => {
+                            Some(pero_runtime::settings::load_workbench(path))
+                        }
+                        WorkbenchSettingsRequest::Set { preferences } => {
+                            pero_runtime::settings::save_workbench(path, &preferences)
+                                .ok()
+                                .map(|_| preferences)
+                        }
+                    });
+                let event = if let Some(preferences) = result {
+                    let mut event = HostEvent::new("workbench_settings", None, String::new());
+                    event.data = serde_json::to_value(preferences)?;
+                    event
+                } else {
+                    HostEvent::message("error", None, "error.preferences")
+                };
+                emit(event)?;
+            }
+            router::HostRoute::Workspace(value) => {
+                emit(workspace::dispatch(workspace_store.as_mut(), &mut documents, value))?;
+            }
+            router::HostRoute::ProjectSources(value) => {
+                emit(project_sources::dispatch(
+                    settings_path.as_deref(),
+                    value,
+                    insights::now_ms().get().max(0) as u64,
+                ))?;
+            }
+            router::HostRoute::Contribution(value) => contributions::dispatch(value),
+            router::HostRoute::Documents(value) => {
+                if let Some(event) =
+                    documents::dispatch(&mut documents, workspace_store.as_mut(), value)
+                {
+                    emit(event)?;
+                }
+            }
+            router::HostRoute::AppAutomation {
+                request_id,
+                request,
+            } => {
+                let result = request.and_then(|request| {
+                    apps.require_grant(&request.name, "automation")?;
+                    let owner = automation.as_mut().map_err(|error| error.clone())?;
+                    let response =
+                        owner.app_request(request.name.as_str(), request.request, &mut agents);
+                    serde_json::to_value(response).map_err(|e| e.to_string())
+                });
+                let mut event = HostEvent::new("apps_result", request_id, String::new());
+                event.data = match result {
+                    Ok(value) => serde_json::json!({"ok": true, "value": value}),
+                    Err(error) => serde_json::json!({"ok": false, "error": error}),
+                };
+                emit(event)?;
+            }
+            router::HostRoute::Apps(value) => apps.dispatch_async(value, &mut agents),
+            router::HostRoute::LocalWorker(value) => {
+                workers.dispatch(value, settings_path.as_deref(), agents.catalog());
+            }
+            router::HostRoute::AgentAction(value) => agents.dispatch(value),
+            router::HostRoute::SettingsRemote {
+                request_id,
+                request,
+            } => {
+                let saved = request
+                    .zip(settings_path.as_deref())
+                    .is_some_and(|(request, path)| {
+                        let connection = match &request.connection {
+                            RemoteConnectionPreference::Configured(connection) => Some(connection),
+                            RemoteConnectionPreference::Disconnected(()) => None,
+                        };
+                        pero_runtime::settings::save_remote_connection(path, connection).is_ok()
+                    });
+                emit(HostEvent::new(
+                    if saved {
+                        "remote_settings_saved"
+                    } else {
+                        "remote_settings_error"
+                    },
+                    request_id,
+                    String::new(),
+                ))?;
+            }
+            router::HostRoute::SettingsLocale(locale) => {
+                let event = match (locale.as_deref(), settings_path.as_deref()) {
+                    (Some(locale), Some(path))
+                        if pero_runtime::settings::save_locale(path, locale).is_ok() =>
+                    {
+                        HostEvent::new("settings", None, locale.into())
+                    }
+                    _ => HostEvent::message("error", None, "error.settings"),
+                };
+                emit(event)?;
+            }
+            router::HostRoute::Echo(request) => emit(pero_runtime::echo(request))?,
+            router::HostRoute::Invalid => {
+                emit(HostEvent::message("error", None, "error.invalid_request"))?;
+            }
         }
-        let event = match serde_json::from_str::<EchoRequest>(&line) {
-            Ok(request) => pero_runtime::echo(request),
-            Err(_) => HostEvent::message("error", None, "error.invalid_request"),
-        };
-        emit(event)?;
     }
     if let Ok(owner) = &mut automation { owner.shutdown(&mut agents); }
     drop(agents);
