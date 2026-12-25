@@ -23,7 +23,7 @@ jobs:
   native-ui:
     if: inputs.suite == 'native-ui'
     name: Native shell compilation and unit contracts
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +39,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      - name: Install Native GPUI and WebKitGTK build libraries
+        run: sudo apt-get update && sudo apt-get install -y python3-venv pkg-config libfontconfig1-dev libwayland-dev libwebkit2gtk-4.1-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libasound2-dev libvulkan1
       - name: Checkout pinned GPUI outside the Cargo workspace
         run: |
           kit="$RUNNER_TEMP/gpui-kit"
