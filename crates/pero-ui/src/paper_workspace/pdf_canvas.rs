@@ -14,6 +14,7 @@ use super::PaperWorkspace;
 pub(super) struct PageImage {
     key: String,
     bytes: Option<Vec<u8>>,
+    failed: bool,
     generation: u64,
     page: u32,
     glyphs: Vec<GlyphBox>,
@@ -36,6 +37,7 @@ impl PageImage {
         Self {
             key: String::new(),
             bytes: None,
+            failed: false,
             generation: 0,
             page: 0,
             glyphs: Vec::new(),
@@ -166,6 +168,7 @@ impl PaperWorkspace {
         let text_path = if preview { None } else { pdf_page_text_path(&id, page) };
         self.page_image.key = key;
         self.page_image.bytes = None;
+        self.page_image.failed = false;
         self.page_image.page = page;
         self.page_image.glyphs.clear();
         self.page_image.anchor = None;
@@ -194,12 +197,25 @@ impl PaperWorkspace {
                     }
                     Err(_) => {
                         this.page_image.bytes = None;
+                        this.page_image.failed = true;
                         this.page_image.glyphs.clear();
                     }
                 }
                 cx.notify();
             });
         }).detach();
+    }
+
+    pub(super) fn citation_page_failed(&self, reading: &super::OpenPaper) -> bool {
+        reading.ontology_citation.is_some() && self.page_image.failed
+            && reading.pdf.as_ref().is_some_and(|pdf| self.page_image.key == format!("pdf:{}:{}", pdf.id, reading.pdf_page))
+    }
+
+    pub(super) fn retry_citation_page(&mut self, cx: &mut Context<Self>) {
+        self.page_image.key.clear();
+        self.ensure_page_image(cx);
+        self.locate_pinned_quote(cx);
+        cx.notify();
     }
 
     fn sync_selection_marks(&mut self) {
