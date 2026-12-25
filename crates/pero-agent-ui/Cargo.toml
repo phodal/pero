@@ -5,7 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["gallery"]
+# Matches pero-theme / pero-chat-ui / pero-ui: headless workspace builds stay
+# gpui-kit-free; opt into `--features native` for components or `--features gallery` for the binary.
+default = []
 native = ["dep:gpui-kit"]
 gallery = ["native", "dep:anyhow"]
 
