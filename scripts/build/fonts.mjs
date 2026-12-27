@@ -15,6 +15,15 @@ const local = process.env.PERO_FONT_DIR ? resolve(process.env.PERO_FONT_DIR) : n
 const kit = resolve(process.env.PERO_GPUI_KIT_PATH || join(root, '../../test/gpui-kit'));
 const providers = [local, join(kit, 'crates/story-web/fonts')].filter(Boolean);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const FONT_DOWNLOAD_ATTEMPTS = 4;
+const FONT_DOWNLOAD_TIMEOUT_MS = 120_000;
+const FONT_DOWNLOAD_BACKOFF_BASE_MS = 250;
+const FONT_DOWNLOAD_BACKOFF_CAP_MS = 2_000;
+const FONT_RETRY_AFTER_CAP_MS = 10_000;
+const TRANSIENT_FONT_ERROR_CODES = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET',
+]);
 const characters = new Set(Array.from({ length: 95 }, (_, i) => String.fromCodePoint(i + 32)));
 // Scientific units appear in result headings outside the locale catalogs.
 const scientificUnitCharacters = '°µμΩÅÅ¹²³·×÷±−';
@@ -115,6 +124,95 @@ async function publish(files, provenance) {
   for (const [name, data] of Object.entries(files)) await atomic(join(destination, name), data);
   await atomic(join(destination, stampName), JSON.stringify(stamp, null, 2) + '\n');
 }
+function retryableFontStatus(status) {
+  return status === 429 || (status >= 500 && status <= 599);
+}
+function retryAfterMs(header, now = Date.now()) {
+  if (header == null) return null;
+  const value = String(header).trim();
+  if (!value) return null;
+  if (/^\d+(\.\d+)?$/.test(value)) {
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    return Math.min(Math.round(seconds * 1000), FONT_RETRY_AFTER_CAP_MS);
+  }
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.min(Math.max(0, date - now), FONT_RETRY_AFTER_CAP_MS);
+}
+function fontDownloadBackoffMs(attempt, random = Math.random) {
+  const ceiling = Math.min(FONT_DOWNLOAD_BACKOFF_CAP_MS, FONT_DOWNLOAD_BACKOFF_BASE_MS * 2 ** (attempt - 1));
+  return Math.round(ceiling / 2 + random() * (ceiling / 2));
+}
+function transientFontDownloadError(error) {
+  if (!error || error.fontFatal) return false;
+  if (typeof error.status === 'number') return retryableFontStatus(error.status);
+  const name = error.name || error.cause?.name;
+  if (name === 'TimeoutError' || name === 'AbortError') return true;
+  const code = error.code || error.cause?.code;
+  if (TRANSIENT_FONT_ERROR_CODES.has(code)) return true;
+  return error instanceof TypeError || error.cause instanceof TypeError;
+}
+function fontDownloadFailure(filename, detail) {
+  return new Error(`Font download failed: ${filename} (${detail})`);
+}
+async function discardFontResponse(response) {
+  try { await response.body?.cancel(); } catch { /* The failed response may already be closed. */ }
+}
+async function readFontBody(response) {
+  const reader = response.body.getReader(), chunks = [];
+  let size = 0;
+  while (true) {
+    const next = await reader.read(); if (next.done) break;
+    size += next.value.length;
+    if (size > 30_000_000) { await reader.cancel(); const error = new Error('Font source exceeds size limit'); error.fontFatal = true; throw error; }
+    chunks.push(next.value);
+  }
+  return Buffer.concat(chunks);
+}
+
+// Download a pinned font source, retrying only transient HTTP and network failures.
+export async function downloadPinnedFont(spec, {
+  fetchImpl = fetch,
+  sleep = ms => new Promise(resolveWait => setTimeout(resolveWait, ms)),
+  now = Date.now,
+  random = Math.random,
+  log = message => process.stdout.write(message),
+  timeoutMs = FONT_DOWNLOAD_TIMEOUT_MS,
+  attempts = FONT_DOWNLOAD_ATTEMPTS,
+} = {}) {
+  if (!spec.url.startsWith('https://')) throw new Error('Font sources require pinned HTTPS URLs');
+  let lastDetail = 'unknown error';
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetchImpl(spec.url, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) {
+        await discardFontResponse(response);
+        const error = fontDownloadFailure(spec.filename, response.status);
+        error.status = response.status;
+        error.retryAfter = response.headers?.get?.('retry-after') ?? response.headers?.get?.('Retry-After');
+        throw error;
+      }
+      const data = await readFontBody(response);
+      if (hash(data) !== spec.sha256) {
+        const error = new Error(`Font checksum mismatch: ${spec.filename}`);
+        error.fontFatal = true;
+        throw error;
+      }
+      return data;
+    } catch (error) {
+      if (error.fontFatal || (typeof error.status === 'number' && !retryableFontStatus(error.status))) throw error;
+      if (!transientFontDownloadError(error) && typeof error.status !== 'number') throw error;
+      lastDetail = error.status ?? error.name ?? error.code ?? error.message;
+      if (attempt === attempts) break;
+      const wait = retryAfterMs(error.retryAfter, now()) ?? fontDownloadBackoffMs(attempt, random);
+      log(`Retrying font download: ${spec.filename} (${lastDetail}) attempt ${attempt}/${attempts}, waiting ${wait} ms\n`);
+      await sleep(wait);
+    }
+  }
+  throw fontDownloadFailure(spec.filename, `${lastDetail} after ${attempts} attempts`);
+}
+
 async function source(spec) {
   const cached = join(cache, 'sources', `${spec.sha256}-${spec.filename}`);
   for (const directory of providers) for (const name of [spec.filename, ...(spec.aliases || [])]) {
@@ -125,19 +223,7 @@ async function source(spec) {
   if (existing && hash(existing) === spec.sha256) return cached;
   if (!spec.url.startsWith('https://')) throw new Error('Font sources require pinned HTTPS URLs');
   process.stdout.write(`Downloading pinned font source: ${spec.filename}\n`);
-  const response = await fetch(spec.url, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`Font download failed: ${spec.filename} (${response.status})`);
-  const reader = response.body.getReader(), chunks = [];
-  let size = 0;
-  while (true) {
-    const next = await reader.read(); if (next.done) break;
-    size += next.value.length;
-    if (size > 30_000_000) { await reader.cancel(); throw new Error('Font source exceeds size limit'); }
-    chunks.push(next.value);
-  }
-  const data = Buffer.concat(chunks);
-  if (hash(data) !== spec.sha256) throw new Error(`Font checksum mismatch: ${spec.filename}`);
-  await atomic(cached, data);
+  await atomic(cached, await downloadPinnedFont(spec));
   return cached;
 }
 async function acquire() {
@@ -161,35 +247,39 @@ async function acquire() {
   }
 }
 
-const unlock = await acquire();
-let stage;
-try {
-  for (const directory of providers) {
-    const files = await complete(directory);
-    if (files) { await publish(files, 'local-output'); process.stdout.write('Fonts ready from local output set.\n'); break; }
-  }
-  if (!await complete(destination, true)) {
-    const cached = await complete(generated, true);
-    if (cached) { await publish(cached, 'generated-cache'); }
-    else {
-      const inputs = Object.fromEntries(await Promise.all(manifest.sources.map(async spec => [spec.id, await source(spec)])));
-      const tool = await prepareFontTools({ directory: join(root, 'target/tools', `fonttools-${manifest.fonttools}`), version: manifest.fonttools });
-      stage = join(cache, `stage-${randomUUID()}`); await mkdir(stage, { recursive: true });
-      const config = join(stage, 'config.json');
-      await atomic(config, JSON.stringify({ output: stage, noto: inputs.noto, characters: repertoire, fonttools: manifest.fonttools }));
-      await run(tool.python, [join(root, 'scripts/build/fonts.py'), config], { env: tool.env });
-      for (const spec of manifest.sources.filter(spec => spec.id !== 'noto')) await atomic(join(stage, spec.filename), await readFile(inputs[spec.id]));
-      const files = await complete(stage);
-      if (!files) throw new Error('Generated font output validation failed');
-      const stamp = { key, files: Object.fromEntries(Object.entries(files).map(([name, data]) => [name, hash(data)])) };
-      await atomic(join(stage, stampName), JSON.stringify(stamp));
-      await rm(config); await mkdir(resolve(generated, '..'), { recursive: true });
-      await rm(generated, { recursive: true, force: true }); await rename(stage, generated); stage = null;
-      await publish(files, 'pinned-source');
+// wasm.mjs imports this module for its CLI side effect. Unit tests import the
+// download helper only, so skip preparation when the entry point is a test file.
+if (!/\.test\.(mjs|js|ts)$/.test(process.argv[1] || '')) {
+  const unlock = await acquire();
+  let stage;
+  try {
+    for (const directory of providers) {
+      const files = await complete(directory);
+      if (files) { await publish(files, 'local-output'); process.stdout.write('Fonts ready from local output set.\n'); break; }
     }
+    if (!await complete(destination, true)) {
+      const cached = await complete(generated, true);
+      if (cached) { await publish(cached, 'generated-cache'); }
+      else {
+        const inputs = Object.fromEntries(await Promise.all(manifest.sources.map(async spec => [spec.id, await source(spec)])));
+        const tool = await prepareFontTools({ directory: join(root, 'target/tools', `fonttools-${manifest.fonttools}`), version: manifest.fonttools });
+        stage = join(cache, `stage-${randomUUID()}`); await mkdir(stage, { recursive: true });
+        const config = join(stage, 'config.json');
+        await atomic(config, JSON.stringify({ output: stage, noto: inputs.noto, characters: repertoire, fonttools: manifest.fonttools }));
+        await run(tool.python, [join(root, 'scripts/build/fonts.py'), config], { env: tool.env });
+        for (const spec of manifest.sources.filter(spec => spec.id !== 'noto')) await atomic(join(stage, spec.filename), await readFile(inputs[spec.id]));
+        const files = await complete(stage);
+        if (!files) throw new Error('Generated font output validation failed');
+        const stamp = { key, files: Object.fromEntries(Object.entries(files).map(([name, data]) => [name, hash(data)])) };
+        await atomic(join(stage, stampName), JSON.stringify(stamp));
+        await rm(config); await mkdir(resolve(generated, '..'), { recursive: true });
+        await rm(generated, { recursive: true, force: true }); await rename(stage, generated); stage = null;
+        await publish(files, 'pinned-source');
+      }
+    }
+    process.stdout.write('Fonts ready (7 fonts; generated files are ignored by Git).\n');
+  } finally {
+    if (stage) await rm(stage, { recursive: true, force: true });
+    await unlock();
   }
-  process.stdout.write('Fonts ready (7 fonts; generated files are ignored by Git).\n');
-} finally {
-  if (stage) await rm(stage, { recursive: true, force: true });
-  await unlock();
 }
