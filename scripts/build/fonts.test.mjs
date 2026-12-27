@@ -170,6 +170,43 @@ test('non-transient TypeError is not retried', async () => {
   assert.deepEqual(run.waits, []);
 });
 
+test('permanent SSL protocol errors fail immediately without retrying', async () => {
+  const calls = [];
+  const run = download(async () => {
+    calls.push(true);
+    throw fetchFailed(Object.assign(new Error('wrong version number'), { code: 'ERR_SSL_WRONG_VERSION_NUMBER' }));
+  });
+  await assert.rejects(run.result, /fetch failed/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(run.waits, []);
+  assert.deepEqual(run.logs, []);
+});
+
+test('oversized font body fails immediately even if cancel rejects', async () => {
+  const calls = [];
+  const oversized = Buffer.alloc(30_000_001);
+  const run = download(async () => {
+    calls.push(true);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body: {
+        getReader() {
+          return {
+            async read() { return { done: false, value: oversized }; },
+            async cancel() { throw Object.assign(new Error('socket hang up'), { code: 'UND_ERR_SOCKET' }); },
+          };
+        },
+      },
+    };
+  });
+  await assert.rejects(run.result, /Font source exceeds size limit/);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(run.waits, []);
+  assert.deepEqual(run.logs, []);
+});
+
 test('mid-stream body failure does not write a partial cache file', async t => {
   const partial = {
     filename: 'midstream-font.ttf',

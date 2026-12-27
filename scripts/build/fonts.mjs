@@ -155,7 +155,7 @@ function fontDownloadDetail(error) {
 function nonTransientFontFetchError(error) {
   const code = error.cause?.code ?? (typeof error.code === 'string' ? error.code : null);
   if (NON_TRANSIENT_FONT_ERROR_CODES.has(code)) return true;
-  if (typeof code === 'string' && (code.startsWith('ERR_TLS_') || code.startsWith('CERT_'))) return true;
+  if (typeof code === 'string' && (code.startsWith('ERR_TLS_') || code.startsWith('ERR_SSL_') || code.startsWith('CERT_'))) return true;
   const message = `${error.message || ''} ${error.cause?.message || ''}`.toLowerCase();
   return /unexpected redirect|invalid url|failed to parse url|bad port/.test(message);
 }
@@ -186,7 +186,12 @@ async function readFontBody(response) {
   while (true) {
     const next = await reader.read(); if (next.done) break;
     size += next.value.length;
-    if (size > 30_000_000) { await reader.cancel(); const error = new Error('Font source exceeds size limit'); error.fontFatal = true; throw error; }
+    if (size > 30_000_000) {
+      await reader.cancel().catch(() => {});
+      const error = new Error('Font source exceeds size limit');
+      error.fontFatal = true;
+      throw error;
+    }
     chunks.push(next.value);
   }
   return Buffer.concat(chunks);
