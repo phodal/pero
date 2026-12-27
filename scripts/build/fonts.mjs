@@ -15,14 +15,19 @@ const local = process.env.PERO_FONT_DIR ? resolve(process.env.PERO_FONT_DIR) : n
 const kit = resolve(process.env.PERO_GPUI_KIT_PATH || join(root, '../../test/gpui-kit'));
 const providers = [local, join(kit, 'crates/story-web/fonts')].filter(Boolean);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const FONT_DOWNLOAD_ATTEMPTS = 4;
+const FONT_DOWNLOAD_ATTEMPTS = 5;
 const FONT_DOWNLOAD_TIMEOUT_MS = 120_000;
-const FONT_DOWNLOAD_BACKOFF_BASE_MS = 250;
-const FONT_DOWNLOAD_BACKOFF_CAP_MS = 2_000;
+const FONT_DOWNLOAD_BACKOFF_BASE_MS = 500;
+const FONT_DOWNLOAD_BACKOFF_CAP_MS = 10_000;
 const FONT_RETRY_AFTER_CAP_MS = 10_000;
 const TRANSIENT_FONT_ERROR_CODES = new Set([
   'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'EPIPE',
   'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET',
+]);
+const NON_TRANSIENT_FONT_ERROR_CODES = new Set([
+  'ERR_INVALID_URL', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID', 'UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
 ]);
 const characters = new Set(Array.from({ length: 95 }, (_, i) => String.fromCodePoint(i + 32)));
 // Scientific units appear in result headings outside the locale catalogs.
@@ -144,14 +149,30 @@ function fontDownloadBackoffMs(attempt, random = Math.random) {
   const ceiling = Math.min(FONT_DOWNLOAD_BACKOFF_CAP_MS, FONT_DOWNLOAD_BACKOFF_BASE_MS * 2 ** (attempt - 1));
   return Math.round(ceiling / 2 + random() * (ceiling / 2));
 }
+function fontDownloadDetail(error) {
+  return error.status ?? error.cause?.code ?? (typeof error.code === 'string' ? error.code : null) ?? error.cause?.message ?? error.name ?? error.message;
+}
+function nonTransientFontFetchError(error) {
+  const code = error.cause?.code ?? (typeof error.code === 'string' ? error.code : null);
+  if (NON_TRANSIENT_FONT_ERROR_CODES.has(code)) return true;
+  if (typeof code === 'string' && (code.startsWith('ERR_TLS_') || code.startsWith('CERT_'))) return true;
+  const message = `${error.message || ''} ${error.cause?.message || ''}`.toLowerCase();
+  return /unexpected redirect|invalid url|failed to parse url|bad port/.test(message);
+}
 function transientFontDownloadError(error) {
   if (!error || error.fontFatal) return false;
   if (typeof error.status === 'number') return retryableFontStatus(error.status);
   const name = error.name || error.cause?.name;
   if (name === 'TimeoutError' || name === 'AbortError') return true;
-  const code = error.code || error.cause?.code;
+  if (nonTransientFontFetchError(error)) return false;
+  const code = error.cause?.code ?? (typeof error.code === 'string' ? error.code : null);
   if (TRANSIENT_FONT_ERROR_CODES.has(code)) return true;
-  return error instanceof TypeError || error.cause instanceof TypeError;
+  return (error instanceof TypeError || error.name === 'TypeError') && error.message === 'fetch failed';
+}
+function fontDownloadWaitMs(error, attempt, now, random) {
+  const backoff = fontDownloadBackoffMs(attempt, random);
+  const retryAfter = retryAfterMs(error.retryAfter, now());
+  return Math.min(FONT_RETRY_AFTER_CAP_MS, Math.max(retryAfter ?? 0, backoff));
 }
 function fontDownloadFailure(filename, detail) {
   return new Error(`Font download failed: ${filename} (${detail})`);
@@ -183,6 +204,7 @@ export async function downloadPinnedFont(spec, {
 } = {}) {
   if (!spec.url.startsWith('https://')) throw new Error('Font sources require pinned HTTPS URLs');
   let lastDetail = 'unknown error';
+  let lastError;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const response = await fetchImpl(spec.url, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
@@ -203,17 +225,20 @@ export async function downloadPinnedFont(spec, {
     } catch (error) {
       if (error.fontFatal || (typeof error.status === 'number' && !retryableFontStatus(error.status))) throw error;
       if (!transientFontDownloadError(error) && typeof error.status !== 'number') throw error;
-      lastDetail = error.status ?? error.name ?? error.code ?? error.message;
+      lastError = error;
+      lastDetail = fontDownloadDetail(error);
       if (attempt === attempts) break;
-      const wait = retryAfterMs(error.retryAfter, now()) ?? fontDownloadBackoffMs(attempt, random);
+      const wait = fontDownloadWaitMs(error, attempt, now, random);
       log(`Retrying font download: ${spec.filename} (${lastDetail}) attempt ${attempt}/${attempts}, waiting ${wait} ms\n`);
       await sleep(wait);
     }
   }
-  throw fontDownloadFailure(spec.filename, `${lastDetail} after ${attempts} attempts`);
+  const failure = fontDownloadFailure(spec.filename, `${lastDetail} after ${attempts} attempts`);
+  failure.cause = lastError;
+  throw failure;
 }
 
-async function source(spec) {
+export async function source(spec, downloadOptions) {
   const cached = join(cache, 'sources', `${spec.sha256}-${spec.filename}`);
   for (const directory of providers) for (const name of [spec.filename, ...(spec.aliases || [])]) {
     const data = await bytesAt(join(directory, name));
@@ -221,9 +246,8 @@ async function source(spec) {
   }
   const existing = await bytesAt(cached);
   if (existing && hash(existing) === spec.sha256) return cached;
-  if (!spec.url.startsWith('https://')) throw new Error('Font sources require pinned HTTPS URLs');
   process.stdout.write(`Downloading pinned font source: ${spec.filename}\n`);
-  await atomic(cached, await downloadPinnedFont(spec));
+  await atomic(cached, await downloadPinnedFont(spec, downloadOptions));
   return cached;
 }
 async function acquire() {
