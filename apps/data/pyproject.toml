@@ -4,4 +4,15 @@ version = "0.1.0"
 description = "Local scientific dataset and model file catalog"
 requires-python = ">=3.10"
 dependencies = []
-license = { file = "../../LICENSE" }
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE"]
+
+# Preserve the script-based backend and worker without sharing a generic
+# top-level `backend` package with other Pero distributions.
+[tool.setuptools]
+packages = ["pero_data", "pero_data_worker"]
+package-dir = {pero_data = "backend", pero_data_worker = "worker"}
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"

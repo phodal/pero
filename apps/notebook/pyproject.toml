@@ -4,4 +4,13 @@ version = "0.1.0"
 description = "Versioned local research records for Pero"
 requires-python = ">=3.10"
 dependencies = []
-license = { file = "../../LICENSE" }
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE", "licenses/*"]
+
+[tool.setuptools]
+packages = ["pero_notebook"]
+package-dir = {pero_notebook = "backend"}
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
