@@ -5,6 +5,7 @@ name = "affect-convert"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license-file = "../../../LICENSE"
 description = "Convert compiled React previews into inspectable IR and render them in GPUI."
 
 [[bin]]
