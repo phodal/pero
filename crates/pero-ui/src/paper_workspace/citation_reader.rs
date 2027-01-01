@@ -60,11 +60,6 @@ pub(super) fn citation_response_is_current(read: u64, focus: u64, current_read: 
     read == current_read && focus == current_focus
 }
 
-/// Leaving a citation for Library starts a new read so an in-flight retry cannot reopen it.
-pub(super) fn library_citation_generations(read: u64, focus: u64) -> (u64, u64) {
-    (read.wrapping_add(1), focus.wrapping_add(1))
-}
-
 impl PaperWorkspace {
     pub(crate) fn ontology_citation_tray_visible(&self) -> bool {
         self.reading.as_ref().and_then(|paper| paper.ontology_citation.as_ref()).is_some_and(|citation| citation.tray_open)
@@ -241,12 +236,12 @@ mod tests {
     }
 
     #[test]
-    fn library_switch_ignores_an_in_flight_citation_or_retry() {
-        use super::{citation_response_is_current, library_citation_generations};
+    fn a_later_read_or_focus_generation_rejects_the_previous_citation_response() {
+        use super::citation_response_is_current;
         let (read, focus) = (3, 7);
         assert!(citation_response_is_current(read, focus, read, focus));
-        let (next_read, next_focus) = library_citation_generations(read, focus);
-        assert!(!citation_response_is_current(read, focus, next_read, next_focus));
-        assert!(citation_response_is_current(next_read, next_focus, next_read, next_focus));
+        assert!(!citation_response_is_current(read, focus, read.wrapping_add(1), focus));
+        assert!(!citation_response_is_current(read, focus, read, focus.wrapping_add(1)));
+        assert!(!citation_response_is_current(read, focus, read.wrapping_add(1), focus.wrapping_add(1)));
     }
 }
