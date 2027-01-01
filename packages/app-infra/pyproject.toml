@@ -3,7 +3,12 @@ name = "app-infra"
 version = "0.1.0"
 description = "Local hybrid retrieval for Pero apps"
 requires-python = ">=3.10"
-license = { file = "../../LICENSE" }
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["."]
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"

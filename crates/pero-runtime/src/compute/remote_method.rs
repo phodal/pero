@@ -49,6 +49,7 @@ pub const QUADRATURE: &str = include_str!("quadrature.py");
 
 const QUADRATURE_LOCK: &[u8] = include_bytes!("quadrature/uv.lock");
 const QUADRATURE_PROJECT: &[u8] = include_bytes!("quadrature/pyproject.toml");
+const QUADRATURE_LICENSE: &[u8] = include_bytes!("quadrature/LICENSE");
 
 pub struct LockedQuadrature {
     method: AuthorizedScript,
@@ -93,6 +94,12 @@ impl LockedQuadrature {
                     .try_into()
                     .unwrap(),
             ),
+            (
+                "LICENSE".into(),
+                format!("{:x}", Sha256::digest(QUADRATURE_LICENSE))
+                    .try_into()
+                    .unwrap(),
+            ),
             (self.input.name.clone(), self.input.sha256.clone()),
         ]
     }
@@ -102,6 +109,7 @@ impl LockedQuadrature {
             ("script.py", QUADRATURE.as_bytes()),
             ("uv.lock", QUADRATURE_LOCK),
             ("pyproject.toml", QUADRATURE_PROJECT),
+            ("LICENSE", QUADRATURE_LICENSE),
         ]
         .into_iter()
         .map(|(name, bytes)| StagedFile {
@@ -121,5 +129,24 @@ impl LockedQuadrature {
 
     pub fn invocation(directory: &Path) -> MethodInvocation {
         invocation(Path::new("python3"), directory)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quadrature_freezes_the_license_with_its_project() {
+        let input = Quadrature {
+            samples: 1000,
+            repetitions: 1,
+        };
+        let method = LockedQuadrature::admit(&input, "3.12.0").unwrap();
+        let expected = method.expected();
+        let license: ContentDigest = format!("{:x}", Sha256::digest(QUADRATURE_LICENSE))
+            .try_into()
+            .unwrap();
+        assert!(expected.contains(&("LICENSE".into(), license)));
     }
 }

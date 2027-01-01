@@ -2,5 +2,14 @@
 name = "pero-quadrature"
 version = "1.0.0"
 requires-python = ">=3.9"
-license = { file = "../../../../../LICENSE" }
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE"]
 dependencies = []
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+# The frozen uv recipe executes a script, not an installed package.
+[tool.uv]
+package = false
