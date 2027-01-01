@@ -1,7 +1,7 @@
 {
   "name": "@pero/app-paper-agent",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "pretest": "node ../../scripts/build/source-parsers.mjs",

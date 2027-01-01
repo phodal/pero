@@ -6,7 +6,8 @@ ARG RUNTIME_BASE_IMAGE
 FROM ${RUNTIME_BASE_IMAGE}
 ARG SOURCE_REVISION
 LABEL org.opencontainers.image.source="https://github.com/phodal/pero" \
-      org.opencontainers.image.revision="${SOURCE_REVISION}"
+      org.opencontainers.image.revision="${SOURCE_REVISION}" \
+      org.opencontainers.image.licenses="LicenseRef-MITNC-1.1"
 COPY --chmod=0555 pero-worker pero-agent-acp /usr/local/bin/
 COPY --chmod=0555 entrypoint.sh /usr/local/bin/pero-sandbox-entrypoint
 COPY --chown=10001:10001 workspace/ /opt/pero/workspace/

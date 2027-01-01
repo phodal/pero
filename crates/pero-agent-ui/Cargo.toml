@@ -3,6 +3,7 @@ name = "pero-agent-ui"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license-file.workspace = true
 
 [features]
 # Matches pero-theme / pero-chat-ui / pero-ui: headless workspace builds stay

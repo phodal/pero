@@ -3,6 +3,7 @@ name = "pero-worker"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license-file.workspace = true
 
 [dependencies]
 pero-contracts.workspace = true

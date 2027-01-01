@@ -1,7 +1,7 @@
 {
   "name": "@pero/connectors",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "dependencies": {
     "fflate": "0.8.3",
