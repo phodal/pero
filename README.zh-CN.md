@@ -181,7 +181,9 @@ App 管理领域方法与数据，Host 管理本机进程、凭据和 Agent 会�
 
 带来一个科研问题、有来源的小型公开数据集、App 或独立结果复核。较大改动请先开 [Issue](https://github.com/phodal/pero/issues)，对齐范围与检查方式。详见[贡献指南](CONTRIBUTING.md)，欢迎加入[社区](https://github.com/openpero/community)。
 
-**许可：** 仓库没有顶层项目许可证，请勿默认获得统一复用授权；复用与分发请向维护者确认。第三方组件保留各自许可证。
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
+
+**许可：** [`MITNC-1.1`](LICENSE)（Source-Available，不是 OSI Open Source）。第三方组件保留各自许可证。
 
 <p align="center">
   <a href="https://github.com/openpero/community">
