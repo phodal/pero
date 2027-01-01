@@ -1,6 +1,6 @@
 {
   "name": "openpero",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "workspaces": [
     "clients/electron",

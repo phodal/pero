@@ -1,6 +1,6 @@
 {
   "name": "@pero/pages",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "commonjs",
   "scripts": {
     "build": "node scripts/build.mjs"

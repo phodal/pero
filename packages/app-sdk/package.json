@@ -1,7 +1,7 @@
 {
   "name": "@pero/app-sdk",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test --test-concurrency=1 test/*.test.ts test/*.test.mjs",

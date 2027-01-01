@@ -1,7 +1,7 @@
 {
   "name": "@pero/paper-reader",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
