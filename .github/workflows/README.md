@@ -8,7 +8,7 @@ skipped suite is one check and a selected suite is one check.
 | `ci.yml` | PR, master push, and daily Linux contracts. `Linux CI gate` is the aggregate check |
 | `ci-*.yml` | One reusable job each (platform, harness, Desktop, or one App suite). No pull_request trigger |
 | `ci-full.yml` | Daily and manual Desktop, Windows, macOS, Windows ACL, and opt-in Paper journeys. `Full-platform CI gate` |
-| `acceptance.yml` | Manual sandbox, Docling, Fisher, graphics, and locked scientific Linux suites |
+| `acceptance.yml` | Manual sandbox, Docling, graphics, and locked scientific Linux suites |
 | `computer-use.yml` | Manual native platform diagnostics |
 | `release.yml` | Tagged Desktop and Worker publication, plus the daily and manual Virtual Cell canary |
 | `pages.yml` | Publishes after a successful master push whose `Linux CI gate` passed |
@@ -22,8 +22,7 @@ check.
 SDK and design inputs select every affected App. Deleted or renamed inputs stay
 in scope. An unreadable diff runs every scoped check. Core protocol,
 authorization, Rust, Go, Bazel, harness, and recovery checks run on every
-pull request. Fisher browser checks run inside the Linux core job when Fisher
-paths change.
+pull request.
 
 `ci:full` on a pull request selects every scoped App check. It does not start
 Desktop, Windows ACL, or the Windows/macOS Go and harness matrix. Dispatch
@@ -43,7 +42,6 @@ only, and cannot enter the tagged publication jobs.
 - `graphics` (default): disposable graphics probes.
 - `locked-scientific-linux`: pinned scientific environment downloads and real computation.
 - `sandbox-standard` / `sandbox-isolated`: disposable sandbox profiles.
-- `paper-fisher`: public original scan and independent numerical/browser checks.
 - `paper-docling-macos`: also requires `allow_official_downloads=true`.
 
 ```sh

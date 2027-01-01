@@ -236,7 +236,6 @@ jobs:
       NOTEBOOK_PYTHON: ${{ fromJSON(needs.scope.outputs.scopes)['notebook-python'] }}
       NOTEBOOK_CANVAS: ${{ fromJSON(needs.scope.outputs.scopes)['notebook-canvas'] }}
       MCP_BROWSER: ${{ fromJSON(needs.scope.outputs.scopes)['mcp-browser'] }}
-      FISHER: ${{ fromJSON(needs.scope.outputs.scopes)['fisher'] }}
     name: Linux core types, permissions and durable runtime
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -298,6 +297,7 @@ jobs:
         id: python
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Build Python packages and verify license files
+        id: python_packages
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: |
           python -m venv "$RUNNER_TEMP/python-package-check"
@@ -580,40 +580,6 @@ jobs:
             --left-root .official-dsh-reference --right-root . \
             --json "$RUNNER_TEMP/official-dsh.json" \
             --markdown "$RUNNER_TEMP/official-dsh.md"
-      - name: Paper Fisher public scan and browser contracts
-        id: fisher
-        if: ${{ !cancelled() && steps.paper_npm.outcome == 'success' && steps.paper_python.outcome == 'success' && env.FISHER == 'true' }}
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
-          PYTHONPATH: apps/paper-agent/backend
-          PERO_FISHER_PDF: /tmp/pero-fisher1936.pdf
-        run: |
-          npx playwright install --with-deps chromium
-          python - <<'PY'
-          import hashlib, os, time, urllib.request
-          from pathlib import Path
-          from paper_agent.fisher_result import PDF_URL, PDF_SHA256
-          last_error = None
-          for attempt in range(5):
-              try:
-                  with urllib.request.urlopen(PDF_URL, timeout=30) as response:
-                      data = response.read(20_000_001)
-                  last_error = None
-                  break
-              except OSError as error:
-                  last_error = error
-                  if attempt < 4:
-                      time.sleep(2 ** attempt)
-          if last_error is not None:
-              raise last_error
-          assert len(data) <= 20_000_000 and hashlib.sha256(data).hexdigest() == PDF_SHA256
-          Path(os.environ['PERO_FISHER_PDF']).write_bytes(data)
-          PY
-          npm --prefix apps/paper-agent run typecheck
-          python -m unittest discover -s apps/paper-agent/test -p 'test_fisher*.py' -v
-          node tests/e2e/paper-fisher-state.mjs
-          node tests/e2e/paper-fisher-component.mjs
-          node tests/e2e/paper-fisher-browser.mjs
       - name: Core failure and recovery evidence
         if: always()
         uses: actions/upload-artifact@v7

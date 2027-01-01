@@ -339,7 +339,6 @@ test('Paper backend CI consumers package their shared parser before direct Pytho
     ['.github/workflows/ci.yml', 'core', 'node --test scripts/ci/*.test.mjs'],
     ['.github/workflows/ci.yml', 'core', "python -m unittest discover -s apps/paper-agent/test -p 'test_*.py' -v"],
     ['.github/workflows/ci-full.yml', 'windows-acl-sandbox', 'python -m unittest discover -s apps/paper-agent/test -p test_research_import.py -v'],
-    ['.github/workflows/acceptance.yml', 'fisher', "python -m unittest discover -s apps/paper-agent/test -p 'test_fisher*.py' -v"],
     ['.github/workflows/acceptance.yml', 'docling', 'python apps/paper-agent/test/manual/docling_ci.py'],
     ['.github/workflows/ci-notebook.yml', 'notebook', 'npm run test:notebook'],
   ];

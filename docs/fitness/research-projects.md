@@ -527,10 +527,11 @@ explicit export. Neither route grants scientific acceptance or user authority.
 On Phodal Studio (Mac), the opt-in Host contract used the original scan and
 installed Notebook/Data Apps, computed a fresh Fisher attempt, linked the
 Finding's saved revision to an actual local Project, and reopened that snapshot
-after saving a newer revision without the receipt. Reproduce with
-`PERO_APP_PYTHON` set to a prepared Notebook environment,
-`PERO_FISHER_PDF` to the byte-verified scan,
-`cargo build -p pero-host` and `node tests/contracts/app-canvas.mjs`.
+after saving a newer revision without the receipt. That Fisher receipt path
+was later removed from `tests/contracts/notebook-projects.mjs`. The remaining
+Host contract still covers project listing, association, saved revisions and
+owner navigation: `cargo build -p pero-host` and
+`node tests/contracts/app-canvas.mjs`.
 This is a local runtime contract plus component tests, not Native visual,
 second-machine or second-researcher acceptance.
 
