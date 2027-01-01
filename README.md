@@ -181,7 +181,9 @@ Apps own domain methods and data; Host owns local processes, credentials and Age
 
 Bring a research question, a small public dataset with provenance, an App or an independent result review. For substantial changes, open an [Issue](https://github.com/phodal/pero/issues) to agree on scope and checks. See [CONTRIBUTING](CONTRIBUTING.md) and join the [community](https://github.com/openpero/community).
 
-**License:** there is no top-level project license. Do not assume a blanket reuse grant; ask the maintainers about reuse/distribution. Third-party components retain their own licenses.
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
+
+**License:** [`MITNC-1.1`](LICENSE) (Source-Available, not OSI Open Source). Third-party components retain their own licenses.
 
 <p align="center">
   <a href="https://github.com/openpero/community">

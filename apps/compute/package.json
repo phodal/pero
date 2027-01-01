@@ -1,7 +1,7 @@
 {
   "name": "@pero/app-compute",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "build": "node ../../scripts/build/apps.mjs --app compute",

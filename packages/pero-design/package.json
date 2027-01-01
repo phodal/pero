@@ -1,7 +1,7 @@
 {
   "name": "@pero/pero-design",
   "version": "0.1.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite catalog --config catalog/vite.config.ts --host 127.0.0.1",

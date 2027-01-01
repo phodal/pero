@@ -63,6 +63,7 @@ type HookApp struct {
 	skillHooks          map[*harness.Agent][]sessionHook
 	retired             map[harness.SessionID]map[string]bool
 	asyncNotes          map[*harness.Agent][]string
+	asyncFlights        []*asyncHookFlight
 	asyncCancels        []context.CancelFunc
 	fileWatchCancels    map[*harness.Agent]context.CancelFunc
 	dynamicWatches      map[*harness.Agent][]string
@@ -182,6 +183,9 @@ func (app *HookApp) register(run *point.Run) error {
 		}
 	}
 	if _, err := hooks.PreStep.Use(run, func(ctx context.Context, input harness.StepInput, next point.Next[harness.StepInput]) (harness.StepInput, error) {
+		if err := app.joinExitedAsyncHooks(ctx, input.Agent); err != nil {
+			return input, err
+		}
 		app.deliverAsyncNotes(&input)
 		err := app.withAgent(ctx, input.Agent, func(ctx context.Context, state *hookAgentState) error { return app.prepare(ctx, &input, state) })
 		if err != nil {
@@ -852,100 +856,10 @@ func (app *HookApp) ActivateSkillHooks(agent *harness.Agent, pluginName, root, s
 	app.skillHooks[agent] = current
 }
 
-func (app *HookApp) startAsyncHook(agent *harness.Agent, selected runnableHook, hook claudehooks.Hook, input claudehooks.Input, environment []string) error {
-	parent := app.owner
-	if parent == nil {
-		parent = context.Background()
-	}
-	base, cancelBase := context.WithCancel(parent)
-	ctx, cancel := base, cancelBase
-	if hook.AsyncRewake {
-		timeout := hook.Timeout
-		if timeout <= 0 {
-			timeout = 600 * time.Second
-		}
-		var cancelTimeout context.CancelFunc
-		ctx, cancelTimeout = context.WithTimeout(base, timeout)
-		cancel = func() {
-			cancelTimeout()
-			cancelBase()
-		}
-	}
-	started, err := (claudehooks.Runner{Shell: app.options.Shell, Environment: environment}).StartDetached(ctx, hook, input)
-	if err != nil {
-		cancel()
-		return err
-	}
-	app.mu.Lock()
-	if app.closed {
-		app.mu.Unlock()
-		cancel()
-		_ = started.Wait()
-		return errors.New("plugin-runtime: async hook started after shutdown")
-	}
-	app.asyncCancels = append(app.asyncCancels, cancel)
-	app.calls.Add(1)
-	app.mu.Unlock()
-	go func() {
-		defer app.calls.Done()
-		defer cancel()
-		err := started.Wait()
-		if app.closing() {
-			return
-		}
-		if hook.AsyncRewake {
-			if started.ExitCode(err) == 2 {
-				text := strings.TrimSpace(string(started.Stderr.Bytes()))
-				if text == "" {
-					text = strings.TrimSpace(string(started.Stdout.Bytes()))
-				}
-				if text == "" {
-					text = "asyncRewake hook exited 2."
-				}
-				_ = agent.Deliver(hookMessage("asyncRewake", text), true)
-			}
-			if !hook.Async {
-				return
-			}
-		}
-		decision, parseErr := claudehooks.ParseDecision(hook.Event, started.Stdout.Bytes(), started.Stderr.Bytes(), started.ExitCode(err))
-		if parseErr == nil {
-			app.writeTerminal(decision.TerminalSequence)
-		}
-		if parseErr != nil || decision.AdditionalContext == "" && decision.SystemMessage == "" {
-			return
-		}
-		text := strings.TrimSpace(decision.SystemMessage + "\n" + decision.AdditionalContext)
-		app.mu.Lock()
-		if app.asyncNotes == nil {
-			app.asyncNotes = map[*harness.Agent][]string{}
-		}
-		app.asyncNotes[agent] = append(app.asyncNotes[agent], text)
-		if selected.onceID != "" && hook.Once && err == nil {
-			app.retireSkillHookLocked(agent, selected.onceID)
-		}
-		app.mu.Unlock()
-	}()
-	return nil
-}
-
 func (app *HookApp) closing() bool {
 	app.mu.Lock()
 	defer app.mu.Unlock()
 	return app.closed
-}
-
-func (app *HookApp) deliverAsyncNotes(input *harness.StepInput) {
-	if input.Agent == nil {
-		return
-	}
-	app.mu.Lock()
-	notes := app.asyncNotes[input.Agent]
-	delete(app.asyncNotes, input.Agent)
-	app.mu.Unlock()
-	for _, text := range notes {
-		input.Messages = append(input.Messages, hookMessage("async-hook", text))
-	}
 }
 
 func (app *HookApp) retireSkillHook(agent *harness.Agent, id string) {

@@ -3,6 +3,7 @@ name = "pero-runtime"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license-file.workspace = true
 
 [dependencies]
 rusqlite = { version = "=0.41.1", features = ["bundled"] }

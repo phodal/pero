@@ -231,7 +231,7 @@ pero/
 │   ├── electron/               # Electron 主进程、桥接与产品壳
 │   ├── native-shell/           # NSH 跨设备研究工作台
 │   └── web/                    # GPUI Wasm 加载器与 Web 入口
-├── crates/                     # Rust Host、Worker、GPUI 与共享运行时
+├── crates/                     # Rust Host、Worker、Contracts、Runtime、GPUI Wasm/Native UI 与组件库
 ├── deployment/                 # Task Center、Worker、Agent Sandbox
 │   └── environments/           # Linux Desktop 镜像与启动脚本
 ├── docs/                       # ADR、设计、验证、调研与站点发布内容
@@ -254,7 +254,9 @@ pero/
 
 `deployment/environments/linux-desktop` 提供桌面镜像与启动脚本。`apps/environments` 是软件观察和本地准备界面并把探测交给 Rust Host，`server/internal/environments` 负责 Kubernetes 资源的绑定、供给与释放且不授予 Agent 执行，`agent/harness/go/environmentservice` 监督显式拉起并活过单次 Agent 进程的服务进程组，科学环境的匹配与 Use 转移在 `crates/pero-runtime/src/environments`，使用记录在 `crates/pero-runtime/src/environment_use_store`（[ADR 0029](adr/0029-ai4s-environments.md)）。
 
-`agent/harness/go` 是独立于 `server` 的 Go module（`github.com/phodal/pero/harness/go`，`go.mod` 声明 Go 1.25.0，`server` 声明 Go 1.24，仓库没有 `go.work`），提供 Agent loop 和 `cmd/pero-agent-acp` 的 ACP stdio 入口，模块内部把 `github.com/phodal/pero/harness/go/runtime` 别名为 `point`，这个名字是遗留，不是另一个 module。
+`agent/harness/go` 是独立于 `server` 的 Go module（`github.com/phodal/pero/harness/go`，`go.mod` 声明 Go 1.25.0，`server/go.mod` 声明 Go 1.26.0，仓库没有 `go.work`），提供 Agent loop 和 `cmd/pero-agent-acp` 的 ACP stdio 入口，模块内部把 `github.com/phodal/pero/harness/go/runtime` 别名为 `point`，这个名字是遗留，不是另一个 module。
+
+`crates/` 包含共享契约与运行时（`pero-contracts`、`pero-runtime`、`pero-theme`、`session-analysis`）、本机与远程执行入口（`pero-host`、`pero-worker`、`pero-content-worker`），以及 GPUI Wasm/macOS Native 工作台与共享组件（`pero-ui`、`pero-chat-ui`、`pero-chat-web`、`pero-reader-web`、`pero-agent-ui`；其中 `pero-agent-gallery` 通过 `--features gallery` 按需构建）。
 
 早期草图里的 `contracts/`、`cloud/`、`daemon/`、`delivery/` 没有建成，不要创建这些目录，对应职责今天在 `server/`、`crates/pero-host`、`agent/harness/go` 和 `agent/use/`。
 
@@ -262,11 +264,12 @@ pero/
 
 | 语言 / 技术 | Pero 中的职责 |
 | --- | --- |
-| **Go** | Cloud 协调服务、Agent Harness、执行机器 daemon；管理任务、Session、授权、租约、取消与恢复 |
+| **Rust** | 本机 Host、远程 Worker、共享契约与运行时（`pero-contracts`/`pero-runtime`）、GPUI Wasm/macOS Native 工作台界面，以及 Connectors/Computer Use 原生 worker |
+| **Go** | Cloud 协调服务（`server/`）、Agent Harness（`agent/harness/go`）与 Temporal 研究流程编排；管理任务、Session、授权、租约、取消与恢复 |
 | **Python** | AI4S 科学计算、数据处理、模型与科研方法适配，以及需要独立环境的 App 后端 |
-| **JavaScript / TypeScript** | Desktop 主进程与预加载桥接、Web 工作台、App 界面和 SDK |
+| **JavaScript / TypeScript** | Desktop 主进程与预加载桥接、NSH 跨设备工作台（`clients/native-shell`）、Web 入口、App 界面与 SDK、TypeSpec 契约生成 |
 | **HTML / CSS / JavaScript** | 当前可运行的交互原型与中英文静态页面（`pages/` 与 `docs/`），尚未接入真实协调服务 |
-| **Swift / Rust（按需）** | 系统权限、设备控制、原生服务及特定渲染或计算能力；按具体能力选择，不作为首期前提 |
+| **Objective-C / Swift（按需）** | macOS 原生系统能力桥接（如屏幕选取浮层、系统权限与快速听写） |
 | **Kotlin Multiplatform（后续评估）** | 有跨端需求时提供基于同一协议的客户端；不作为首期前提 |
 
 语言按职责选择。先固定协议和权威边界，再接入具体实现。
@@ -302,7 +305,7 @@ Python 后端由 Host 监督，并按领域声明工作流依赖；数据分析�
 
 当前 Pero 原型采用原生 HTML / CSS / JavaScript，通过 `pages/scripts/build.mjs` 生成中英文页面。数值示例和导出在浏览器执行；GitHub、协作者、Agent 与远程执行仍为模拟，页面状态不等同于持久 Project 数据。
 
-Swift / Rust 只在确有原生能力需求时引入。列入按需语言不代表 Pero 已支持这些能力或完成多平台交付。
+Objective-C / Swift 只在确有 macOS 原生能力需求时引入（如屏幕选取浮层与系统权限）。列入按需语言不代表已完成全平台原生交付。
 
 ## 桌面选取与 Computer Use
 
@@ -311,7 +314,7 @@ Swift / Rust 只在确有原生能力需求时引入。列入按需语言不代�
 ## 跨进程协议与数据
 
 - 以版本化契约描述 Task、执行尝试、产物、验证和接受决定；Cloud、Harness、Python App 与界面共享协议，不共享内部状态实现。
-- 当前界面通过 HTTP API 与轮询读取协调服务，Worker 主动连接并携带执行租约；可续接 SSE 与统一 Host 接入仍待实现。ACP 用于 Agent 后端接入，MCP 工具接入仍在规划中；两者均不替代协调服务与执行端之间的授权协议。
+- 当前界面通过 HTTP API 与轮询读取协调服务，Worker 主动连接并携带执行租约；可续接 SSE 与统一 Host 接入仍待实现。ACP 用于 Agent 后端接入，MCP 工具与 MCP Apps 已由 Host、`packages/mcp-apps` 及 `apps/connectors` 接入；两者均不替代协调服务与执行端之间的授权协议。
 - PostgreSQL 已保存 Task、Run、Worker 与来源记录；完整 Project journal、知识同步和用于提交包、日志与报告的对象存储仍在规划中。
 - 输入、方法、环境和产物绑定具体版本。运行成功、独立验证与研究结果接受分别记录；重要外部写入按权限执行，效果未知时先对账，避免直接重放。
 

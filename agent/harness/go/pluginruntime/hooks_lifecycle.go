@@ -10,6 +10,7 @@ func (app *HookApp) drain(ctx context.Context) error {
 	app.closed = true
 	cancels := app.asyncCancels
 	app.asyncCancels = nil
+	app.asyncFlights = nil
 	app.mu.Unlock()
 	for _, cancel := range cancels {
 		cancel()

@@ -16,7 +16,7 @@ await rm(receipt, { force: true });
 let child, timer, log = '', timedOut = false;
 const stop = () => {
   if (child?.pid) {
-    try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH' && error.code !== 'EPERM') throw error; }
   }
 };
 try {

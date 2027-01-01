@@ -188,6 +188,7 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
         && scroll.getMetrics().currentPage !== pageNumber) {
         scroll.scrollToPage({ pageNumber, behavior: 'auto' });
       }
+      persistView.current();
     });
     const observePages = () => {
       const next = viewerElement.current?.querySelector('.pa-pdf-scroller') ?? null;
@@ -256,10 +257,20 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
   useEffect(() => {
     if (!scroll || !zoom || !selection || !scrollCapability) return;
     const selected = selection.forDocument(documentId);
-    let alive = true;
+    let alive = true, restorePage: number | null = null, restoreFrom: number | null = null;
     const persist = () => {
       if (!alive || !stateReady.current) return;
-      const metrics = scroll.getMetrics(), { currentZoomLevel: scale, zoomLevel } = zoom.getState();
+      const metrics = scroll.getMetrics(), pluginZoom = zoom.getState();
+      // scrollToPage is asynchronous. Keep the saved page until the viewport
+      // lands on the requested page, or the user navigates somewhere else.
+      if (restorePage !== null && metrics.currentPage !== restorePage && metrics.currentPage === restoreFrom) return;
+      if (restorePage !== null) { restorePage = null; restoreFrom = null; }
+      // useZoom's React state lags one render behind the plugin. Persist the
+      // live getter so a synchronous onStateChange or restore cannot write the
+      // previous zoom or zoomMode. Fit page still re-persists after React
+      // publishes the settled currentZoomLevel.
+      const scale = pluginZoom.currentZoomLevel;
+      const zoomLevel = pluginZoom.zoomLevel;
       const page = metrics.pageVisibilityMetrics.find(item => item.pageNumber === metrics.currentPage);
       if (!page || !scale) return;
       const live = selected.getState().selection;
@@ -283,11 +294,17 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       if (initial && !focusNow.current && initial.zoomMode !== 'fit-page') zoom.requestZoom(initial.zoom);
       if (!initial || focusNow.current) { stateReady.current = true; persist(); return; }
       if (initial.zoomMode === 'fit-page') fitPageAnchor.current = initial.page;
+      restoreFrom = scroll.getMetrics().currentPage;
+      restorePage = initial.page;
       scroll.scrollToPage({ pageNumber: initial.page, behavior: 'auto',
         ...(initial.zoomMode !== 'fit-page' ? { pageCoordinates: initial.position, alignX: 0, alignY: 0 } : {}) });
+      // Enable writes before selection restore finishes. Fit page can settle
+      // while setSelection is still in flight, and persistedSelection keeps
+      // the saved range until the live selection returns.
+      stateReady.current = true; persist();
       // A freshly opened viewer already has no selection. Avoid waiting for
       // the plugin's clear-selection task before enabling position writes.
-      if (!initial.selection) { stateReady.current = true; persist(); return; }
+      if (!initial.selection) return;
       const focusAtRestore = focusNow.current;
       void selected.setSelection(initial.selection).toPromise().then(() => {
         if (!alive) return;
@@ -296,14 +313,14 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
         if (focusNow.current !== focusAtRestore) {
           discardPersistedSelection.current = true;
           selected.clear();
-          stateReady.current = true; persist();
+          persist();
           discardPersistedSelection.current = false;
           return;
         }
-        stateReady.current = true; persist();
+        persist();
       }, () => {
         if (!alive) return;
-        stateReady.current = true; setError('Saved selection could not be restored. The PDF remains readable.');
+        setError('Saved selection could not be restored. The PDF remains readable.');
       });
     };
     const forgetOnEmptySpace = selected.onEmptySpaceClick(() => { discardPersistedSelection.current = true; });
@@ -319,7 +336,9 @@ function PdfPages({ document, documentId, annotations, api, focus, t, onSaved, o
       persistView.current = () => {};
     };
   }, [scroll, zoom, selection, scrollCapability, documentId, document.id, document.fileDigest]);
-  useEffect(() => { persistView.current(); }, [active]);
+  // Fit page can change the painted scale after restore or a viewport resize
+  // without another scroll/selection event. Persist the live Fit page scale.
+  useEffect(() => { persistView.current(); }, [active, zoomState.currentZoomLevel, zoomState.zoomLevel]);
 
   useEffect(() => {
     const copy = (event: ClipboardEvent) => {

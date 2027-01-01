@@ -3,6 +3,7 @@ name = "pero-computer"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license-file = "../../../LICENSE"
 
 # Native source stays in its own workspace; GPUI and native driver builds do not
 # alter each other's dependency resolution.

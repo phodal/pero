@@ -1,6 +1,6 @@
 {
   "name": "pero-ast-compare-build",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "description": "Pinned official generator for the local TS5 grammar extension",
   "devDependencies": {
     "tree-sitter-cli": "0.25.10"

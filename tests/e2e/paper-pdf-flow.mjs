@@ -412,6 +412,9 @@ export async function exercisePdf({ frame, page, app, out, fixture, profile }) {
   await page.mouse.down(); await page.mouse.move(reopenBox.x + s.x2 * reopenBox.width, reopenBox.y + s.y * reopenBox.height, { steps: 20 }); await page.mouse.up();
   await expect(viewer.getByRole('button', { name: 'Highlight', exact: true })).toBeVisible();
   await expect.poll(async () => (await storedView()).selection).not.toBeNull();
+  // Selection remounts the toolbar and Fit page reacts asynchronously. Persist
+  // the settled fit, page, and selection that Desktop restart must restore.
+  await waitForFit(1, true);
   return { paper, figure, fileDigest: result.document.fileDigest, targetPage, readerState: await storedView() };
 }
 
@@ -433,8 +436,34 @@ export async function reopenPdf({ frame, saved, page }) {
     throw error;
   }
   await expect(frame.locator('.pa-reader-tools').getByRole('spinbutton', { name: 'Page', exact: true })).toHaveValue(String(saved.readerState.page));
-  await expect(frame.locator('.pa-reader-tools').getByRole('button', { name: 'Fit page', exact: true })).toHaveText(`${Math.round(saved.readerState.zoom * 100)}%`);
-  const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), `pero.paper.pdf-view:${saved.readerState.documentId}:${saved.fileDigest}`);
+  const viewKey = `pero.paper.pdf-view:${saved.readerState.documentId}:${saved.fileDigest}`;
+  const opened = await frame.locator('body').evaluate(async (_element, id) => (await fetch(`/api/pdf?paperId=${id}`)).json(), saved.paper.id);
+  const sizes = opened.document.pages.map(({ width, height }) => ({ width, height }));
+  // Fit page boots at the plugin default, then refits the restored viewport.
+  // The saved percentage is the pre-restart fit; restore must keep Fit page
+  // intent, page, and selection, then match the current painted scale.
+  await expect.poll(async () => {
+    const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), viewKey);
+    const label = await frame.locator('.pa-reader-tools').getByRole('button', { name: 'Fit page', exact: true }).innerText();
+    const bounds = await viewer.locator('.pa-pdf-viewport').evaluate((element, { pages, pageNumber }) => {
+      const style = getComputedStyle(element);
+      const contentWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const contentHeight = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const expected = Math.min(contentWidth / Math.max(...pages.map(page => page.width)),
+        contentHeight / Math.max(...pages.map(page => page.height)));
+      const rendered = element.querySelector(`[data-page-number="${pageNumber}"]`);
+      const painted = (rendered?.getBoundingClientRect().width ?? 0) / pages[pageNumber - 1].width;
+      return { expected, painted };
+    }, { pages: sizes, pageNumber: saved.readerState.page });
+    return restored?.zoomMode === 'fit-page' && restored.page === saved.readerState.page
+      && JSON.stringify(restored.selection) === JSON.stringify(saved.readerState.selection)
+      && Math.abs(restored.zoom - bounds.expected) < 0.002 && Math.abs(restored.zoom - bounds.painted) < 0.002
+      && label === `${Math.round(bounds.painted * 100)}%`;
+  }).toBe(true);
+  expect(saved.readerState.zoomMode).toBe('fit-page');
+  const restored = await frame.locator('body').evaluate((_element, key) => JSON.parse(localStorage.getItem(key)), viewKey);
+  expect(restored.zoomMode).toBe('fit-page');
+  expect(restored.page).toBe(saved.readerState.page);
   expect(restored.selection).toEqual(saved.readerState.selection);
   await askPaperChat(frame, page, frame.getByRole('button', { name: 'Ask AI', exact: true }));
   await closePaperChat(page, frame);
