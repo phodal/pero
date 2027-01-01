@@ -39,4 +39,4 @@ Fisher 的批准在 `admit` 通过后导出 `PERO_FISHER_ATTEMPT` 指向的已�
 
 ## 尚未覆盖
 
-这一轮没有打开桌面窗口，因此没有看到方法节的实际排版。Windows 和 Linux 没有跑。没有调用模型。Issue #316 仍开着。
+这一轮没有打开桌面窗口，因此没有看到方法节的实际排版。Windows 和 Linux 没有跑。没有调用模型。GitHub [#316](https://github.com/phodal/pero/issues/316) 已于 2026-12-09 关闭；上面未覆盖的桌面、Windows 和 Linux 范围仍按本记录保留。
