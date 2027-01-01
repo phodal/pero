@@ -8,8 +8,8 @@ check and a selected suite is one check. Notebook, Notebook Canvas, Native
 shell, Scientific Viewer, LCMS2Yield, Data, Lab, Control Lab and Virtual Cell
 still run for affected paths, shared SDK/design inputs, or `ci:full`. The
 Notebook Python setup and core Canvas/MCP Apps browser consumers follow that
-same scope. Generated contracts, the AST comparison and, when Fisher paths
-match, the Fisher browser journey run as steps of the Linux core job.
+same scope. Generated contracts and the AST comparison run as steps of the
+Linux core job.
 
 The scope job reads actual PR or push refs, including deleted/renamed paths.
 Unknown diffs select all scoped checks. `Linux CI gate` permits only explicitly
@@ -19,9 +19,8 @@ and the Paper HTML/PDF opt-ins live in `CI full` (`ci-full.yml`), which runs on
 the daily schedule and `workflow_dispatch`, not on `pull_request`.
 
 Release packaging is tag, manual, or the daily Virtual Cell canary. It does not
-run on pull requests. Acceptance suites (sandbox, Docling, Fisher, graphics,
-locked scientific Linux) are `workflow_dispatch` only. Fisher browser coverage
-on a pull request stays inside the Linux core job when those paths change.
+run on pull requests. Acceptance suites (sandbox, Docling, graphics,
+locked scientific Linux) are `workflow_dispatch` only.
 
 Local fast contracts: 150 passed, five existing platform/VM skips. Routing
 regressions execute the actual Bash scope step against disposable Git PR/push
