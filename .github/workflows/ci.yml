@@ -298,6 +298,7 @@ jobs:
         id: python
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Build Python packages and verify license files
+        id: python_packages
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: |
           python -m venv "$RUNNER_TEMP/python-package-check"

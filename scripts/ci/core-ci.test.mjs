@@ -55,6 +55,7 @@ test('unrelated changes skip Notebook and MCP browser work while retaining core 
 });
 
 test('every assertion failure leaves independent core checks running and the gate red', () => {
+  for (const check of checks) assert.ok(check.id, `${check.name} is missing an id`);
   for (const failed of checks) {
     const result = outcomes([failed.id]);
     assert.equal(result[failed.id], 'failure');
