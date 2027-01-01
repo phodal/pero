@@ -1,9 +1,9 @@
 ---
 kind: issue
-status: open
+status: resolved
 date: 2026-12-06
 github_issue: 328
-github_state: open
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/328
 ---
 
@@ -83,3 +83,7 @@ Warm 表面不进 TabSet。壳按 `ViewId` 记 Terminal 坞绑定和 Desktop 表
   切会话时隐藏旧视图、切回仍是同一 WebView、收起不释放以及删除只解除目标会话的绑定。
   去掉停放时的显式隐藏，试验会报 `Inactive A is still visible`。
   远程邀请由夹具提供，没有连真实 Worker，不覆盖远程画面流及远端连接保留。
+
+GitHub [#328](https://github.com/phodal/pero/issues/328) closed completed on
+2026-12-12. The close comment records #333 and #335, and keeps the same remote
+Worker limit. This local tracker now matches that closure.
