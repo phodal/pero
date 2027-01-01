@@ -119,3 +119,13 @@ during normal Host exit. The session journal now serializes a complete
 newline-delimited record before appending, rather than writing individual JSON
 tokens while the process may be exiting. Existing partial-tail recovery and
 the strict restart/read-back test remain in place.
+
+## Hosted status on 2027-01-01
+
+Scheduled [CI full](https://github.com/phodal/pero/actions/runs/53066154802)
+failed on `a7705a4` only in Desktop acceptance (`mcp-lifecycle`). The
+[MCP lifecycle layout incident](2027-01-01-mcp-lifecycle-layout-race.md)
+records that failure and the local wait fix. [PR #383](https://github.com/phodal/pero/pull/383)
+merged that wait. Push [CI](https://github.com/phodal/pero/actions/runs/53078997755)
+passed on current master `079bb68e0`. CI full has not rerun since that merge,
+so this tracker stays open.

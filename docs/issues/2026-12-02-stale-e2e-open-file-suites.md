@@ -57,3 +57,9 @@ window.pero.sessionCommand({ method: 'documents', action: 'open', request_id: 'p
    that reference them.
 3. Decide whether these suites enter a workflow so the next removal of an entry
    point fails CI instead of silently invalidating a dozen receipts.
+
+## Recheck on 2027-01-01
+
+The ten suites still stub the picker and press `Meta+o`/`Control+o`.
+`crates/pero-ui` still has no `cmd-o` file-open binding. This tracker stays
+open. The suites were not rerun in this review.
