@@ -3,6 +3,7 @@ name = "pero-ui"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license-file.workspace = true
 
 [features]
 native-probe = ["native"]
