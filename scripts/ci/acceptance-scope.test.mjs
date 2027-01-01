@@ -16,7 +16,6 @@ test('acceptance suites preserve their independent PR path scopes', () => {
     ['apps/paper-agent/README.md', []],
     ['packages/app-sdk/src/index.ts', []],
     ['packages/source-extraction/src/index.ts', ['docling']],
-    ['tests/e2e/paper-fisher-browser.mjs', []],
     ['.github/workflows/acceptance.yml', ['sandbox', 'docling']],
     ['scripts/ci/acceptance-scope.mjs', ['sandbox', 'docling']],
     ['scripts/ci/workflow-scope.mjs', ['sandbox', 'docling']],

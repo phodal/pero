@@ -22,7 +22,7 @@ scan from `lgross.utk.edu` and checks SHA-256
 `d3a49aaa4f2d283931544f58cb12b1174f537642b83def7ae9119a1d8717b740`.
 The host currently completes TLS and then closes with an empty reply. Five
 retries from December 23 do not help a host that returns no body. The user
-asked to delete this CI check rather than vendor the PDF. Linux core CI and
-the manual `paper-fisher` acceptance suite no longer download that scan.
-The local Fisher test files and Paper product path remain for runs that
-already have `PERO_FISHER_PDF`.
+asked to delete the Fisher tests. Linux core CI, the manual `paper-fisher`
+acceptance suite, the Paper Fisher unit tests, the Fisher browser/desktop
+runners, and the Fisher quality/model scripts are removed. The Paper Fisher
+product path and Notebook receipt import fixtures remain.
