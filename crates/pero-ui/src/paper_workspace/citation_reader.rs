@@ -3,7 +3,7 @@ use super::super::model::{PdfPageText, PdfRegion, PinnedPage, ReadingView};
 use super::{OpenPaper, PaperWorkspace};
 use gpui_kit::{component::{menu::{DropdownMenu, PopupMenuItem}, Disableable, Icon}, prelude::*, *};
 use pero_chat_ui::assets::UiIcon;
-use pero_theme::{action_button, ActionKind, Chrome, SPACE_8, SPACE_12, SPACE_20, TYPE_BODY, TYPE_CAPTION};
+use pero_theme::{action_button, ActionKind, Chrome, FeedbackKind, feedback, feedback_actions, SPACE_8, SPACE_12, SPACE_20, TYPE_BODY, TYPE_CAPTION};
 
 #[derive(Clone, Debug)]
 pub(crate) struct OntologyCitation {
@@ -55,11 +55,36 @@ impl CitationReading {
 pub(crate) struct ReturnToOntology;
 impl EventEmitter<ReturnToOntology> for PaperWorkspace {}
 
+/// A citation response belongs to the Library only while both generations still match.
+pub(super) fn citation_response_is_current(read: u64, focus: u64, current_read: u64, current_focus: u64) -> bool {
+    read == current_read && focus == current_focus
+}
+
 impl PaperWorkspace {
     pub(crate) fn ontology_citation_tray_visible(&self) -> bool {
         self.reading.as_ref().and_then(|paper| paper.ontology_citation.as_ref()).is_some_and(|citation| citation.tray_open)
     }
 
+    /// Drop a previous unavailable-archive citation so a later route cannot retry it.
+    pub(super) fn clear_failed_citation(&mut self) {
+        if self.failed_citation.take().is_some() {
+            self.pin_error = None;
+        }
+    }
+
+    pub(super) fn ontology_citation_failure(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (pin, origin) = self.failed_citation.clone()?;
+        self.pin_error.as_ref()?;
+        let chrome = Chrome::from_app(cx);
+        let panel = feedback("paper-citation-unavailable", self.t("paper.pdf.unavailable"), self.t("paper.missing"), FeedbackKind::Error, chrome)
+            .child(feedback_actions([
+                action_button("paper-citation-unavailable-return", self.t("paper.citation.back"), ActionKind::Ghost, chrome, cx)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReturnToOntology))).into_any_element(),
+                action_button("paper-citation-unavailable-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_pinned_citation(pin.clone(), origin.clone(), cx))).into_any_element(),
+            ], chrome));
+        Some(div().p(chrome.geo(SPACE_20)).child(panel).into_any_element())
+    }
 
     pub(super) fn citation_toggle(&mut self, cx: &mut Context<Self>) {
         if let Some(citation) = self.reading.as_mut().and_then(|reading| reading.ontology_citation.as_mut()) {
@@ -208,5 +233,15 @@ mod tests {
             let pages = [PdfPageText { number: 1, text: "测试".into() }, PdfPageText { number: 4, text: text.into() }];
             assert_eq!(citation.focus(&pages), expected);
         }
+    }
+
+    #[test]
+    fn a_later_read_or_focus_generation_rejects_the_previous_citation_response() {
+        use super::citation_response_is_current;
+        let (read, focus) = (3, 7);
+        assert!(citation_response_is_current(read, focus, read, focus));
+        assert!(!citation_response_is_current(read, focus, read.wrapping_add(1), focus));
+        assert!(!citation_response_is_current(read, focus, read, focus.wrapping_add(1)));
+        assert!(!citation_response_is_current(read, focus, read.wrapping_add(1), focus.wrapping_add(1)));
     }
 }

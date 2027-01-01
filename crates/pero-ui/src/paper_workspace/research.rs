@@ -264,6 +264,7 @@ impl PaperWorkspace {
             return;
         };
         if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
+        self.clear_failed_citation();
         self.record_generation += 1;
         let generation = self.record_generation;
         self.matrix_busy = false;
@@ -365,6 +366,7 @@ impl PaperWorkspace {
 
     pub(super) fn open_question(&mut self, question: super::super::model::ResearchQuestion, keep_paper: bool, cx: &mut Context<Self>) {
         if super::super::result_index::history_keeps_the_paper(keep_paper) { self.note_record_with_paper(true); } else { self.reading = None; self.note_record_with_paper(false); } self.touch_object();
+        self.clear_failed_citation();
         self.record_generation += 1;
         self.matrix_busy = false;
         self.matrix_note = None;

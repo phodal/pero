@@ -59,6 +59,7 @@ impl PaperWorkspace {
         library_split: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(failure) = self.ontology_citation_failure(cx) { return failure; }
         if let Some(reading) = &self.reading {
             return self.reading_with_hits(reading, beside, search_beside, cx);
         }

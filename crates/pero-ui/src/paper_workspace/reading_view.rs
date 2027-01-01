@@ -31,6 +31,13 @@ impl PaperWorkspace {
         let lookup = reading.pdf_error.clone().map(|error| (error, reading.id.clone(), reading.generation, paper.pdf_url.clone()));
         let body = if view == ReadingView::Source {
             self.original_page_button(cx)
+        } else if view == ReadingView::Pdf && self.citation_page_failed(reading) {
+            let chrome = Chrome::from_app(cx);
+            Some(feedback("paper-citation-render-unavailable", self.t("paper.pdf.unavailable"), "", FeedbackKind::Error, chrome)
+                .child(feedback_actions([
+                    action_button("paper-citation-render-retry", self.t("paper.retry"), ActionKind::Primary, chrome, cx)
+                        .on_click(cx.listener(|this, _, _, cx| this.retry_citation_page(cx))).into_any_element(),
+                ], chrome)).into_any_element())
         } else if view == ReadingView::Pdf && pdf.is_none() && reading.pdf_error.is_some() {
             None
         } else if view == ReadingView::Pdf && pdf.is_none() {

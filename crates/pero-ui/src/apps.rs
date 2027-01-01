@@ -193,8 +193,6 @@ pub(crate) struct AppCatalog {
     pub paper_destinations_collapsed: bool,
     pub ontology_destinations_collapsed: bool,
     pub ontology_view: OntologyView,
-    #[cfg(all(feature = "native", not(target_family = "wasm")))]
-    pub pending_ontology_citation: Option<crate::paper_workspace::OntologyCitation>,
 }
 
 impl AppCatalog {
@@ -829,35 +827,15 @@ mod tests {
 
 #[cfg(any(target_family = "wasm", feature = "native"))]
 impl crate::app::Workbench {
-    pub(crate) fn open_app_location(&mut self, address:pero_contracts::app_chat::AppLocation, cx:&mut gpui_kit::Context<Self>) {
-        #[cfg(all(feature = "native", not(target_family = "wasm")))]
-        if address.scope.app == "paper-agent" { self.apps.pending_ontology_citation = None; }
-        self.open_app_location_inner(address,cx);
-    }
-
-    #[cfg(all(feature = "native", not(target_family = "wasm")))]
-    pub(crate) fn open_app_citation(&mut self, address: pero_contracts::app_chat::AppLocation,
-        citation: crate::paper_workspace::OntologyCitation, cx: &mut gpui_kit::Context<Self>) {
-        self.apps.pending_ontology_citation = Some(citation);
-        self.open_app_location_inner(address, cx);
-    }
-
-    fn open_app_location_inner(&mut self, address:pero_contracts::app_chat::AppLocation, cx:&mut gpui_kit::Context<Self>) {
-        let app=address.scope.app.as_str();let panel=address.scope.panel.as_str();
-        if !self.apps.contains_panel(app,panel) {return;}
-        self.open_app(app.into(),panel.into(),cx);
-        #[cfg(not(target_family="wasm"))]
-        if let Some(page)=self.native_app_pages.get(&(app.into(),panel.into())) {
-            let citation = (app == "paper-agent").then(|| self.apps.pending_ontology_citation.take()).flatten();
-            page.view.update(cx,|page,cx|page.navigate_with_citation(address.location.clone(), citation, cx));
-        }
-        else {self.pending_app_location=Some(address.clone());}
-        #[cfg(target_family="wasm")]
-        {
-            #[wasm_bindgen::prelude::wasm_bindgen]
-            extern "C" {#[wasm_bindgen::prelude::wasm_bindgen(js_namespace=window,js_name=peroOpenAppLocation)] fn deliver(value:&str);}
-            deliver(&serde_json::json!({"app":app,"panel":panel,"location":address.location}).to_string());
-        }
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn open_app_location(&mut self, address: pero_contracts::app_chat::AppLocation, cx: &mut gpui_kit::Context<Self>) {
+        let app = address.scope.app.as_str();
+        let panel = address.scope.panel.as_str();
+        if !self.apps.contains_panel(app, panel) { return; }
+        self.open_app(app.into(), panel.into(), cx);
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        extern "C" {#[wasm_bindgen::prelude::wasm_bindgen(js_namespace=window,js_name=peroOpenAppLocation)] fn deliver(value:&str);}
+        deliver(&serde_json::json!({"app":app,"panel":panel,"location":address.location}).to_string());
         cx.notify();
     }
 

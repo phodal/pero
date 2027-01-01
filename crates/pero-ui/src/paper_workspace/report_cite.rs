@@ -165,6 +165,7 @@ impl PaperWorkspace {
         self.focus_generation = self.focus_generation.wrapping_add(1);
         let focus = self.focus_generation;
         let read = self.read_generation;
+        self.clear_failed_citation();
         self.pin_error = None;
         let Some(path) = report_path(&report) else { return };
         let unavailable = self.t("paper.citation.unavailable").to_string();
@@ -185,7 +186,7 @@ impl PaperWorkspace {
                 }
             }).await;
             let _ = this.update(cx, |this, cx| {
-                if this.read_generation != read || this.focus_generation != focus { return; }
+                if !super::citation_reader::citation_response_is_current(read, focus, this.read_generation, this.focus_generation) { return; }
                 match loaded {
                     Ok((citation, intent_id)) => this.open_cited_paper(citation.paper_id, citation.quote, intent_id, citation.passage_id, cx),
                     Err(error) => this.pin_error = Some(error),

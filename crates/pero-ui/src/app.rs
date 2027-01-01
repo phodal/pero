@@ -120,8 +120,8 @@ pub(crate) struct Workbench {
     pub apps: crate::apps::AppCatalog,
     pub(crate) app_examples:std::collections::BTreeMap<(String,String),crate::components::app_examples::Examples>,
     pub(crate) pending_app: Option<(String, String)>,
-    #[cfg(not(target_family="wasm"))]
-    pub(crate) pending_app_location:Option<pero_contracts::app_chat::AppLocation>,
+    #[cfg(all(feature = "native", not(target_family = "wasm")))]
+    pub(crate) pending_app_location: Option<crate::native_research_navigation::NativeAppNavigation>,
     pub app_surface: String,
     pub app_chat_slot: Option<crate::apps::AppChatSlot>,
     pub(crate) chat_dock: crate::chat_dock::ChatDock,
@@ -380,8 +380,8 @@ impl Workbench {
             apps: crate::apps::AppCatalog::default(),
             app_examples:Default::default(),
             pending_app: None,
-            #[cfg(not(target_family="wasm"))]
-            pending_app_location:None,
+            #[cfg(all(feature = "native", not(target_family = "wasm")))]
+            pending_app_location: None,
             app_surface: String::new(),
             app_chat_slot: None,
             chat_dock: Self::initial_chat_dock(preferences.layout.chat_open),
