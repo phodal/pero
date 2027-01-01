@@ -11,6 +11,11 @@ use super::super::pdf_page::{page_extent, pdf_page_image_path, pdf_page_text_pat
 use super::super::pdf_select::{figure_region, page_press, parse_page_glyphs, selected_page_text, selection_range, GlyphBox, PagePress};
 use super::PaperWorkspace;
 
+/// Page keys are `{pdf|tex}:{document}:{page}`. A retry of the same document keeps that prefix.
+pub(super) fn page_image_document_changed(previous_key: &str, document: &str) -> bool {
+    previous_key.rsplit_once(':').map(|(head, _)| head) != Some(document)
+}
+
 pub(super) struct PageImage {
     key: String,
     bytes: Option<Vec<u8>>,
@@ -143,17 +148,21 @@ impl PaperWorkspace {
     }
 
     pub(super) fn ensure_page_image(&mut self, cx: &mut Context<Self>) {
+        self.load_page_image(false, cx);
+    }
+
+    fn load_page_image(&mut self, reload: bool, cx: &mut Context<Self>) {
         let displayed = self.reading.as_ref().and_then(|reading| {
             let pdf = if reading.tex_preview { reading.tex.as_ref().and_then(|tex| tex.preview.as_ref()) } else { reading.pdf.as_ref() };
             pdf.filter(|pdf| !pdf.pages.is_empty()).map(|pdf| (reading.tex_preview, pdf.id.clone(), reading.pdf_page))
         });
         let Some((preview, id, page)) = displayed else { return };
         let key = format!("{}:{id}:{page}", if preview { "tex" } else { "pdf" });
-        if self.page_image.key == key {
+        if !reload && self.page_image.key == key {
             return;
         }
         let document = format!("{}:{id}", if preview { "tex" } else { "pdf" });
-        if self.page_image.key.rsplit_once(':').map(|(head, _)| head) != Some(document.as_str()) {
+        if !reload && page_image_document_changed(&self.page_image.key, &document) {
             self.matrix.pending = None;
             if let Some(annotation) = self.matrix_focus.take() {
                 self.page_image.notes_open = true;
@@ -212,8 +221,9 @@ impl PaperWorkspace {
     }
 
     pub(super) fn retry_citation_page(&mut self, cx: &mut Context<Self>) {
-        self.page_image.key.clear();
-        self.ensure_page_image(cx);
+        // Reload the pinned page bytes in place. Clearing the key would look like a
+        // document switch and drop pending matrix / notes panel state.
+        self.load_page_image(true, cx);
         self.locate_pinned_quote(cx);
         cx.notify();
     }
@@ -486,5 +496,20 @@ impl PaperWorkspace {
                 .when(navigable, |el| el.child(div().whitespace_normal().text_color(chrome.palette.text_muted).text_size(chrome.text(TYPE_CAPTION)).child(self.t("paper.tex.click"))))
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_image_document_changed;
+
+    #[test]
+    fn retrying_a_failed_pinned_page_keeps_the_same_document() {
+        let document = "pdf:archive-a";
+        let pinned = "pdf:archive-a:4";
+        assert!(!page_image_document_changed(pinned, document));
+        assert!(page_image_document_changed("", document));
+        assert!(page_image_document_changed("pdf:archive-b:4", document));
+        assert!(!page_image_document_changed("pdf:archive-a:5", document));
     }
 }

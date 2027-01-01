@@ -59,6 +59,7 @@ impl PaperWorkspace {
         self.focus_generation = self.focus_generation.wrapping_add(1);
         let focus = self.focus_generation;
         let read = self.read_generation;
+        self.clear_failed_citation();
         self.pin_error = None;
         let Some(body) = fisher_receipt_request(&item, &attempt, &receipt) else { return };
         let mismatch = self.t("paper.fisher.receipt_mismatch").to_string();
@@ -75,7 +76,7 @@ impl PaperWorkspace {
                 fisher_receipt_ready(&paper, &document, &link).ok_or(missing)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                if this.read_generation != read || this.focus_generation != focus { return; }
+                if !super::citation_reader::citation_response_is_current(read, focus, this.read_generation, this.focus_generation) { return; }
                 match loaded {
                     Ok(ready) => {
                         this.pin_open = Some((ready.document_id.clone(), ready.page));

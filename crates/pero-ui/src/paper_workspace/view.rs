@@ -480,7 +480,10 @@ impl PaperWorkspace {
     }
 
     fn select_tab(&mut self, tab: WorkspaceTab, cx: &mut Context<Self>) {
-        if self.failed_citation.take().is_some() { self.pin_error = None; }
+        self.clear_failed_citation();
+        if tab == WorkspaceTab::Library {
+            (self.read_generation, self.focus_generation) = citation_reader::library_citation_generations(self.read_generation, self.focus_generation);
+        }
         if tab == WorkspaceTab::Discover { self.note_discover_focus(); } self.tab = tab;
         self.reading = None; self.records_open = false; self.queued_ask = false; self.return_results = false; self.return_compare = false; self.hit_preview = false; self.touch_object();
         self.record = None;

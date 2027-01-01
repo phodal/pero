@@ -55,11 +55,27 @@ impl CitationReading {
 pub(crate) struct ReturnToOntology;
 impl EventEmitter<ReturnToOntology> for PaperWorkspace {}
 
+/// A citation response belongs to the Library only while both generations still match.
+pub(super) fn citation_response_is_current(read: u64, focus: u64, current_read: u64, current_focus: u64) -> bool {
+    read == current_read && focus == current_focus
+}
+
+/// Leaving a citation for Library starts a new read so an in-flight retry cannot reopen it.
+pub(super) fn library_citation_generations(read: u64, focus: u64) -> (u64, u64) {
+    (read.wrapping_add(1), focus.wrapping_add(1))
+}
+
 impl PaperWorkspace {
     pub(crate) fn ontology_citation_tray_visible(&self) -> bool {
         self.reading.as_ref().and_then(|paper| paper.ontology_citation.as_ref()).is_some_and(|citation| citation.tray_open)
     }
 
+    /// Drop a previous unavailable-archive citation so a later route cannot retry it.
+    pub(super) fn clear_failed_citation(&mut self) {
+        if self.failed_citation.take().is_some() {
+            self.pin_error = None;
+        }
+    }
 
     pub(super) fn ontology_citation_failure(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (pin, origin) = self.failed_citation.clone()?;
@@ -222,5 +238,15 @@ mod tests {
             let pages = [PdfPageText { number: 1, text: "测试".into() }, PdfPageText { number: 4, text: text.into() }];
             assert_eq!(citation.focus(&pages), expected);
         }
+    }
+
+    #[test]
+    fn library_switch_ignores_an_in_flight_citation_or_retry() {
+        use super::{citation_response_is_current, library_citation_generations};
+        let (read, focus) = (3, 7);
+        assert!(citation_response_is_current(read, focus, read, focus));
+        let (next_read, next_focus) = library_citation_generations(read, focus);
+        assert!(!citation_response_is_current(read, focus, next_read, next_focus));
+        assert!(citation_response_is_current(next_read, next_focus, next_read, next_focus));
     }
 }

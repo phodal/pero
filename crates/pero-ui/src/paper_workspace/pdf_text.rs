@@ -91,7 +91,7 @@ impl PaperWorkspace {
                 Ok(pin)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                if this.read_generation != read || this.focus_generation != focus { return; }
+                if !super::citation_reader::citation_response_is_current(read, focus, this.read_generation, this.focus_generation) { return; }
                 match loaded {
                     Ok(pin) => {
                         let source = citation.map(|origin| super::citation_reader::CitationReading::new(pin.clone(), origin));

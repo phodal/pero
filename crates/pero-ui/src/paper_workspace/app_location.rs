@@ -28,7 +28,7 @@ impl PaperWorkspace {
                 frozen_evidence(&bytes, &id, &quote)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                if this.read_generation != read || this.focus_generation != focus || this.record_generation != record { return; }
+                if !super::citation_reader::citation_response_is_current(read, focus, this.read_generation, this.focus_generation) || this.record_generation != record { return; }
                 let Some((pin, located)) = loaded else {
                     this.pin_error = Some(missing);
                     cx.notify();
@@ -58,6 +58,7 @@ impl PaperWorkspace {
     }
 
     pub(crate) fn open_location_with_citation(&mut self, location: &str, citation: Option<super::OntologyCitation>, cx: &mut Context<Self>) {
+        self.clear_failed_citation();
         match parse_location(location) {
             AppPlace::Paper(id) => self.open_saved_paper(id, cx),
             AppPlace::Pinned(pin) => {
