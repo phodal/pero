@@ -285,6 +285,7 @@ fn app_remote_loopback_run_collect_restart_and_cancel() {
         "script.py",
         "uv.lock",
         "pyproject.toml",
+        "LICENSE",
         "input.json",
         "result.json",
     ] {
