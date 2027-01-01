@@ -4,10 +4,15 @@ version = "0.1.0"
 description = "Frozen numerical experiments with Python Control and ngspice"
 requires-python = ">=3.10"
 dependencies = ["control==0.10.2", "numpy==2.2.6", "scipy==1.18.1", "matplotlib==3.10.3"]
-license = { file = "../../LICENSE" }
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE"]
 
 [tool.setuptools]
 package-dir = {"" = "backend"}
 
 [tool.setuptools.packages.find]
 where = ["backend"]
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
