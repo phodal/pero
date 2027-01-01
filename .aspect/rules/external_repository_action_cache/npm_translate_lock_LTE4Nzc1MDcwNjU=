@@ -1,12 +1,12 @@
 # @generated
 # Input hashes for repository rule npm_translate_lock(name = "npm", pnpm_lock = "@@//:pnpm-lock.yaml").
 # This file should be checked into version control along with the pnpm-lock.yaml file.
-clients/electron/package.json=-664844822
-clients/web/package.json=-2020523316
+clients/electron/package.json=1284343615
+clients/web/package.json=-1669112475
 package-lock.json=553149914
-package.json=1124967695
-packages/app-sdk/package.json=1883373683
-packages/mcp-apps/package.json=967965407
-packages/notebook/package.json=-2071900952
+package.json=424516190
+packages/app-sdk/package.json=1806655600
+packages/mcp-apps/package.json=-972967558
+packages/notebook/package.json=864711191
 pnpm-lock.yaml=-1644535647
 pnpm-workspace.yaml=1803084433
