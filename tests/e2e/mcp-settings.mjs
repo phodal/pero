@@ -83,6 +83,9 @@ const mcp = async () => (await state()).settings.mcp;
 const frame = () => evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 async function capture(name) { progress(`capture ${name}`); await frame(); await bounded(page.screenshot({ path: resolve(out, `${name}.png`), timeout: 10000 }), `capture ${name}`); }
 async function reveal(bounds) {
+  // A newly shown field can report zero bounds for a frame after the click that
+  // reveals it. Wait for layout the same way button clicks already do.
+  await expect.poll(async () => bounds(await mcp())?.width || 0).toBeGreaterThan(0);
   for(let attempt=0;attempt<12;attempt++) {
     const snapshot=await state(),b=bounds(snapshot.settings.mcp),scroll=snapshot.settings.scroll.bounds;
     if(b?.width>0&&b.y>=scroll.y&&b.y+b.height<=scroll.y+scroll.height)return b;
