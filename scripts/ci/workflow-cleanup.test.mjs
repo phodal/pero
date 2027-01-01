@@ -11,7 +11,7 @@ test('manual diagnostics select exactly one suite without automatic execution', 
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   const suite = workflow.on.workflow_dispatch.inputs.suite;
   assert.equal(suite.type, 'choice');
-  assert.deepEqual(suite.options, ['graphics', 'locked-scientific-linux', 'sandbox-standard', 'sandbox-isolated', 'paper-docling-macos', 'paper-fisher']);
+  assert.deepEqual(suite.options, ['graphics', 'locked-scientific-linux', 'sandbox-standard', 'sandbox-isolated', 'paper-docling-macos']);
   assert.equal(suite.default, 'graphics');
   assert.equal(workflow.jobs.graphics.if, "github.event_name == 'workflow_dispatch' && inputs.suite == 'graphics'");
   assert.equal(workflow.jobs['prepare-and-use'].if, "github.event_name == 'workflow_dispatch' && inputs.suite == 'locked-scientific-linux'");

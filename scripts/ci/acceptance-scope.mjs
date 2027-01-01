@@ -2,7 +2,7 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fisherGlobs, matchesPath } from './workflow-scope.mjs';
+import { matchesPath } from './workflow-scope.mjs';
 
 export const acceptancePaths = Object.freeze({
   "sandbox": [
@@ -35,8 +35,7 @@ export const acceptancePaths = Object.freeze({
     "crates/pero-runtime/src/apps/docling*",
     "scripts/ci/acceptance-scope.mjs",
     "scripts/ci/workflow-scope.mjs"
-  ],
-  "fisher": fisherGlobs
+  ]
 });
 
 export function acceptanceScope(files) {

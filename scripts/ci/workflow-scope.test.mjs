@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import YAML from 'yaml';
-import { ciScope, ciScopeGlobs, computerUseGlobs, fisherSelected, matchesPath, shouldRun } from './workflow-scope.mjs';
+import { ciScope, ciScopeGlobs, computerUseGlobs, matchesPath, shouldRun } from './workflow-scope.mjs';
 
 test('CI selects affected expensive consumers on PR and push while full and unknown diffs retain them', () => {
   for (const event of ['pull_request', 'push']) {
@@ -192,8 +192,6 @@ test('Computer Use and branch packaging stay off the PR check list', () => {
   assert.equal(matchesPath('server/**', 'services/http.go'), false);
   assert.equal(matchesPath('crates/pero-runtime/**', 'crates/pero-runtime/src/lib.rs'), true);
   assert.equal(matchesPath('crates/pero-runtime/**', 'crates/pero-host/src/lib.rs'), false);
-  assert.equal(fisherSelected({ event: 'pull_request', files: ['apps/paper-agent/README.md'] }), true);
-  assert.equal(fisherSelected({ event: 'pull_request', files: ['README.md'] }), false);
   assert.doesNotMatch(release.jobs.build.if, /pull_request/);
   assert.match(release.jobs.build.if, /schedule/);
   assert.match(release.jobs.build.strategy.matrix.include, /workflow_dispatch/);
