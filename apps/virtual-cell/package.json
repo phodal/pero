@@ -1,7 +1,7 @@
 {
   "name": "@pero/app-virtual-cell",
   "version": "0.2.0",
-  "private": true,
+  "private": true, "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "build": "node ../../scripts/build/apps.mjs",
