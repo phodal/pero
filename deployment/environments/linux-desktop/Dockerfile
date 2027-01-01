@@ -1,6 +1,6 @@
 FROM rust:1.95-bookworm AS computer
 WORKDIR /src
-COPY Cargo.toml .
+COPY LICENSE Cargo.toml ./
 COPY crates/pero-contracts crates/pero-contracts
 COPY resources/locales resources/locales
 COPY agent/use/computer agent/use/computer
@@ -10,6 +10,8 @@ RUN sed -i 's/^members = .*/members = ["crates\/pero-contracts"]/g' Cargo.toml \
     && install -m 755 agent/use/computer/target/debug/pero-computer /pero-computer
 
 FROM debian:bookworm-slim AS desktop
+LABEL org.opencontainers.image.source="https://github.com/phodal/pero" \
+      org.opencontainers.image.licenses="LicenseRef-MITNC-1.1"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     at-spi2-core dbus fonts-dejavu-core mousepad openbox socat x11-utils x11vnc xvfb \
     && rm -rf /var/lib/apt/lists/* \

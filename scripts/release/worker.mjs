@@ -37,7 +37,8 @@ try {
   mkdirSync(installed);
   copyFileSync(join(target, 'release', binary), join(stage, binary));
   copyFileSync(join(root, 'deployment/worker', unit), join(stage, unit));
-  execFileSync('tar', ['-czf', archive, '-C', stage, binary, unit]);
+  copyFileSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+  execFileSync('tar', ['-czf', archive, '-C', stage, binary, unit, 'LICENSE']);
   execFileSync('tar', ['-xzf', archive, '-C', installed]);
   const executable = join(installed, binary);
   const elf = readFileSync(executable);

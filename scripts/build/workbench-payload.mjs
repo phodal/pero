@@ -34,6 +34,7 @@ export async function stageWorkbench(payload, product) {
 
 export async function stageWorkbenchRuntime(payload, product, node) {
   mkdirSync(payload, { recursive: true });
+  cpSync(resolve(root, 'LICENSE'), join(payload, 'LICENSE'));
   cpSync(resolve(root, "clients/web/public/licenses/scientific-math.txt"), join(payload, "Scientific-Math-NOTICE.txt"));
   mkdirSync(join(payload, 'bin'), { recursive: true });
   for (const appName of product.apps) stageBuiltinApp(resolve(root, 'apps', appName), appName, join(payload, 'apps', appName));
