@@ -2,6 +2,7 @@
 kind: progress_note
 date: 2026-11-07
 github_issue: 156
+github_state: closed
 github_url: https://github.com/phodal/pero/issues/156
 ---
 

@@ -2,6 +2,7 @@
 kind: analysis
 date: 2026-11-06
 github_issue: 143
+github_state: open
 github_url: https://github.com/phodal/pero/issues/143
 source_revision: 6bdb05ed02d30f187e406ee6bb9930cf7a4860cb
 ---
