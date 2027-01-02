@@ -162,11 +162,11 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && !inputs.package_canary && '[
-          {"os":"macos-15","platform":"macos","arch":"arm64","product":"pero"},
-          {"os":"macos-15","platform":"macos","arch":"arm64","product":"pero-native"},
+          {"os":"macos-26","platform":"macos","arch":"arm64","product":"pero"},
+          {"os":"macos-26","platform":"macos","arch":"arm64","product":"pero-native"},
           {"os":"ubuntu-24.04","platform":"linux","arch":"x64","product":"pero"},
           {"os":"windows-2025","platform":"windows","arch":"x64","product":"pero"}
-          ]' || '[{"os":"macos-15","platform":"macos","arch":"arm64","product":"virtual-cell"}]') }}
+          ]' || '[{"os":"macos-26","platform":"macos","arch":"arm64","product":"virtual-cell"}]') }}
     timeout-minutes: 90
     env:
       RELEASE_TAG: ${{ inputs.tag }}

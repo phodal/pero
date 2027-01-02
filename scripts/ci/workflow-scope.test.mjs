@@ -196,6 +196,8 @@ test('Computer Use and branch packaging stay off the PR check list', () => {
   assert.match(release.jobs.build.if, /schedule/);
   assert.match(release.jobs.build.strategy.matrix.include, /workflow_dispatch/);
   assert.match(release.jobs.build.strategy.matrix.include, /virtual-cell/);
+  assert.match(release.jobs.build.strategy.matrix.include, /macos-26/);
+  assert.doesNotMatch(release.jobs.build.strategy.matrix.include, /macos-15/);
 });
 
 test('DSH contracts stay inside the existing Linux harness and MCP checks', () => {
